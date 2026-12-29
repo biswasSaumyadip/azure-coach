@@ -19,6 +19,15 @@ const READING_WIDTH: f32 = 720.0;
 
 /// A scrolling page with the scroll bar at the window edge and text at a readable width.
 pub fn page(ui: &mut Ui, id: impl std::hash::Hash, add: impl FnOnce(&mut Ui)) {
+    page_width(ui, id, Some(READING_WIDTH), add);
+}
+
+/// Same as [`page`], but the content uses the full window width.
+pub fn wide_page(ui: &mut Ui, id: impl std::hash::Hash, add: impl FnOnce(&mut Ui)) {
+    page_width(ui, id, None, add);
+}
+
+fn page_width(ui: &mut Ui, id: impl std::hash::Hash, max_width: Option<f32>, add: impl FnOnce(&mut Ui)) {
     egui::ScrollArea::vertical()
         .id_salt(id)
         .auto_shrink([false, false])
@@ -31,7 +40,10 @@ pub fn page(ui: &mut Ui, id: impl std::hash::Hash, add: impl FnOnce(&mut Ui)) {
                     bottom: 32,
                 })
                 .show(ui, |ui| {
-                    let width = ui.available_width().min(READING_WIDTH);
+                    let width = match max_width {
+                        Some(max) => ui.available_width().min(max),
+                        None => ui.available_width(),
+                    };
                     ui.set_width(width);
                     add(ui);
                 });
@@ -263,22 +275,41 @@ pub fn chip(ui: &mut Ui, p: Palette, text: &str) -> Response {
     response
 }
 
-pub fn nav_item(ui: &mut Ui, p: Palette, selected: bool, label: &str) -> bool {
-    let size = egui::vec2(ui.available_width(), 31.0);
+/// A compact top-bar tab. The current screen is marked in accent.
+pub fn tab(ui: &mut Ui, p: Palette, selected: bool, label: &str) -> bool {
+    let font = FontId::new(14.0, if selected { theme::semibold() } else { egui::FontFamily::Proportional });
+    let galley = wrapped(ui, label, font.clone(), if selected { p.accent } else { p.text }, f32::INFINITY);
+    let size = galley.size() + egui::vec2(16.0, 10.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     row_background(ui, p, rect, &response, selected, true);
-    ui.painter().text(
-        egui::pos2(rect.left() + 12.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        FontId::new(14.0, if selected { theme::semibold() } else { egui::FontFamily::Proportional }),
+    ui.painter().galley(
+        egui::pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0),
+        galley,
         if selected { p.accent } else { p.text },
     );
     describe(&response, true, selected, label);
     response.clicked()
 }
 
-/// A phase heading in the sidebar. Click to open or close it.
+/// A quiet link used for "All phases" in the lesson sidebar.
+pub fn side_link(ui: &mut Ui, p: Palette, label: &str) -> bool {
+    let galley = wrapped(
+        ui,
+        label,
+        FontId::new(14.0, theme::semibold()),
+        p.accent,
+        ui.available_width() - 16.0,
+    );
+    let height = galley.size().y + 12.0;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), Sense::click());
+    row_background(ui, p, rect, &response, false, true);
+    ui.painter()
+        .galley(egui::pos2(rect.left() + 8.0, rect.top() + 6.0), galley, p.accent);
+    describe(&response, true, false, label);
+    response.clicked()
+}
+
+/// A phase heading. Click to open or close its lessons.
 pub fn phase_header(ui: &mut Ui, p: Palette, open: bool, title: &str, count: &str) -> bool {
     let width = ui.available_width();
     let count_font = FontId::proportional(theme::SMALL);

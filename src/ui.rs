@@ -58,7 +58,7 @@ const MIN_ANSWER: usize = 12;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Screen {
-    Home,
+    Learn,
     Lesson,
     Quiz,
     Cost,
@@ -168,7 +168,7 @@ impl CoachApp {
             load_error,
             progress,
             save_path,
-            screen: Screen::Home,
+            screen: Screen::Learn,
             nav_stack: Vec::new(),
             open_phase: None,
             hint_open: false,
@@ -350,7 +350,7 @@ impl CoachApp {
     fn back_label(&self) -> &'static str {
         match self.nav_stack.last() {
             Some(Screen::Lesson) => "Back to lesson",
-            Some(Screen::Home) => "Back to Home",
+            Some(Screen::Learn) => "Back to Learn",
             Some(Screen::Glossary) => "Back to glossary",
             Some(Screen::Journal) => "Back to notes",
             Some(Screen::Refs) => "Back to references",
@@ -470,7 +470,7 @@ impl CoachApp {
         }
         let lessons = self.practice_lessons();
         if lessons.is_empty() {
-            self.go_to(Screen::Home);
+            self.go_to(Screen::Learn);
             self.say(Tone::Info, "Finish a phase first. The quiz covers what you have built.");
             return;
         }
@@ -543,7 +543,7 @@ impl CoachApp {
         });
         match lesson {
             Some(lesson) => self.finish_lesson(&lesson),
-            None => self.go_to(Screen::Home),
+            None => self.go_to(Screen::Learn),
         }
     }
 
@@ -572,7 +572,7 @@ impl CoachApp {
                 self.persist();
             }
         }
-        self.go_to(Screen::Home);
+        self.go_to(Screen::Learn);
         if self.pass_complete(pass) && pass < 3 {
             self.say(
                 Tone::Good,
@@ -646,19 +646,18 @@ impl CoachApp {
             .show(ctx, |ui| self.top_bar(ui, p));
         self.notice_bar(ctx, p);
 
-        egui::SidePanel::left("nav")
-            .resizable(true)
-            .default_width(284.0)
-            .width_range(240.0..=360.0)
-            .frame(Frame::new().fill(p.side).inner_margin(Margin {
-                left: 10,
-                right: 4,
-                top: 12,
-                bottom: 0,
-            }))
-            .show(ctx, |ui| self.nav(ui, p));
-
         if self.screen == Screen::Lesson {
+            egui::SidePanel::left("nav")
+                .resizable(true)
+                .default_width(284.0)
+                .width_range(240.0..=360.0)
+                .frame(Frame::new().fill(p.side).inner_margin(Margin {
+                    left: 10,
+                    right: 4,
+                    top: 12,
+                    bottom: 0,
+                }))
+                .show(ctx, |ui| self.nav(ui, p));
             egui::TopBottomPanel::bottom("step-actions")
                 .frame(Frame::new().fill(p.page).inner_margin(Margin::symmetric(32, 12)))
                 .show(ctx, |ui| self.step_actions(ui, p));
@@ -667,7 +666,7 @@ impl CoachApp {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(p.page))
             .show(ctx, |ui| match self.screen {
-                Screen::Home => w::page(ui, "home", |ui| self.home(ui, p)),
+                Screen::Learn => w::wide_page(ui, "learn", |ui| self.learn(ui, p)),
                 Screen::Lesson => {
                     let at = &self.progress;
                     let id = (at.pass, at.current_lesson.clone(), at.current_step);
@@ -682,11 +681,16 @@ impl CoachApp {
         self.jump_confirm(ctx, p);
     }
 
+    fn show_back(&self) -> bool {
+        !self.nav_stack.is_empty() && !matches!(self.screen, Screen::Learn | Screen::Lesson)
+    }
+
     fn top_bar(&mut self, ui: &mut Ui, p: Palette) {
+        ui.spacing_mut().item_spacing.x = 4.0;
         ui.horizontal(|ui| {
             ui.label(w::heavy("Azure Coach", theme::SECTION));
-            if !self.nav_stack.is_empty() {
-                ui.add_space(8.0);
+            if self.show_back() {
+                ui.add_space(6.0);
                 if w::quiet_button(ui, p, self.back_label())
                     .on_hover_text("Alt+Left also goes back.")
                     .clicked()
@@ -694,37 +698,75 @@ impl CoachApp {
                     self.go_back();
                 }
             }
+            ui.add_space(10.0);
+            let learn_on = matches!(self.screen, Screen::Learn | Screen::Lesson);
+            if w::tab(ui, p, learn_on, "Learn") {
+                self.go_to(Screen::Learn);
+            }
+            if w::tab(ui, p, self.screen == Screen::Quiz, "Quiz") {
+                self.open_practice_quiz();
+            }
+            if w::tab(ui, p, self.screen == Screen::Journal, "Notes") {
+                self.go_to(Screen::Journal);
+            }
+            if w::tab(ui, p, self.screen == Screen::Glossary, "Glossary") {
+                self.go_to(Screen::Glossary);
+            }
+            self.more_menu(ui, p);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                for pass in (1..=3).rev() {
-                    self.pass_button(ui, pass);
-                }
-                ui.add_space(12.0);
-                ui.label(w::small(p, format!("{} XP", self.progress.xp)));
-                ui.add_space(8.0);
-                ui.label(w::small(p, format!("{}-day streak", self.progress.streak)));
+                self.pass_menu(ui, p);
             });
         });
     }
 
-    fn pass_button(&mut self, ui: &mut Ui, pass: u8) {
-        let current = self.progress.pass;
-        let enabled = pass == 1 || current >= pass || self.pass_complete(pass - 1);
-        let about = match pass {
-            1 => "Commands are shown. Learn the platform.",
-            2 => "Mission first. Open the hint if you stall.",
-            _ => "Mission only. Write the commands yourself.",
+    fn more_menu(&mut self, ui: &mut Ui, p: Palette) {
+        let selected = matches!(self.screen, Screen::Refs | Screen::Cost);
+        let title = if selected {
+            RichText::new("More").color(p.accent).family(theme::semibold())
+        } else {
+            RichText::new("More")
         };
-        let button = egui::Button::new(format!("Pass {pass}"))
-            .selected(current == pass)
-            .corner_radius(CornerRadius::same(RADIUS));
-        let response = ui
-            .add_enabled(enabled, button)
-            .on_hover_text(format!("{}: {about}", pass_name(pass)))
-            .on_disabled_hover_text(format!("{}: finish Pass {} to unlock.", pass_name(pass), pass - 1));
-        if response.clicked() && pass != current {
-            let lesson = self.progress.current_lesson.clone();
-            self.move_to(pass, &lesson, 0);
-        }
+        ui.menu_button(title, |ui| {
+            ui.set_min_width(160.0);
+            if ui.button("References").clicked() {
+                self.go_to(Screen::Refs);
+                ui.close_menu();
+            }
+            if ui.button("Leftover scan").clicked() {
+                self.go_to(Screen::Cost);
+                ui.close_menu();
+            }
+        });
+    }
+
+    fn pass_menu(&mut self, ui: &mut Ui, p: Palette) {
+        let current = self.progress.pass;
+        ui.menu_button(format!("Pass {current}"), |ui| {
+            ui.set_min_width(280.0);
+            for pass in 1..=3 {
+                let enabled = pass == 1 || current >= pass || self.pass_complete(pass - 1);
+                let about = match pass {
+                    1 => "Commands are shown. Learn the platform.",
+                    2 => "Mission first. Open the hint if you stall.",
+                    _ => "Mission only. Write the commands yourself.",
+                };
+                let label = format!("Pass {pass}  ·  {}", pass_name(pass));
+                let button = egui::Button::new(label)
+                    .selected(current == pass)
+                    .corner_radius(CornerRadius::same(RADIUS));
+                let response = ui.add_enabled(enabled, button);
+                ui.label(w::small(p, about));
+                if !enabled {
+                    ui.label(w::small(p, format!("Finish Pass {} to unlock.", pass - 1)));
+                }
+                ui.add_space(4.0);
+                if response.clicked() && pass != current {
+                    let lesson = self.progress.current_lesson.clone();
+                    self.move_to(pass, &lesson, 0);
+                    ui.close_menu();
+                }
+            }
+        });
     }
 
     fn notice_bar(&mut self, ctx: &egui::Context, p: Palette) {
@@ -759,65 +801,48 @@ impl CoachApp {
 
     fn nav(&mut self, ui: &mut Ui, p: Palette) {
         ui.spacing_mut().item_spacing.y = 2.0;
-        ui.scope(|ui| {
-            ui.set_max_width(ui.available_width() - 6.0);
-            for (screen, label) in [
-                (Screen::Home, "Home"),
-                (Screen::Quiz, "Quiz"),
-                (Screen::Journal, "Notes"),
-                (Screen::Glossary, "Glossary"),
-                (Screen::Refs, "References"),
-                (Screen::Cost, "Leftover scan"),
-            ] {
-                if w::nav_item(ui, p, self.screen == screen, label) {
-                    match screen {
-                        Screen::Quiz => self.open_practice_quiz(),
-                        _ => self.go_to(screen),
-                    }
-                }
-            }
-        });
-        ui.add_space(8.0);
-        ui.separator();
+        ui.set_max_width(ui.available_width() - 6.0);
+        if w::side_link(ui, p, "< All phases") {
+            self.go_to(Screen::Learn);
+        }
         let Some(course) = self.course.clone() else {
             ui.label(RichText::new("Course failed to load").color(p.danger));
             return;
         };
+        let Some(lesson) = self.lesson().cloned() else {
+            return;
+        };
+        let Some(phase) = course.phase_meta(lesson.phase) else {
+            return;
+        };
+        let lessons = || course.lessons.iter().filter(|l| l.phase == phase.id);
+        let done = lessons()
+            .filter(|l| self.progress.is_done(self.progress.pass, &l.id))
+            .count();
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label(w::heavy(&format!("{}. {}", phase.id, phase.title), 14.0));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(w::small(p, format!("{done}/{}", lessons().count())));
+            });
+        });
+        ui.add_space(4.0);
         ScrollArea::vertical()
             .id_salt("lessons")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width() - 6.0);
-                ui.add_space(4.0);
-                for phase in &course.phases {
-                    let lessons = || course.lessons.iter().filter(|l| l.phase == phase.id);
-                    let done = lessons()
-                        .filter(|l| self.progress.is_done(self.progress.pass, &l.id))
-                        .count();
-                    let open = self.open_phase == Some(phase.id);
-                    let title = format!("{}. {}", phase.id, phase.title);
-                    let count = format!("{done}/{}", lessons().count());
-                    if w::phase_header(ui, p, open, &title, &count) {
-                        self.open_phase = (!open).then_some(phase.id);
+                for item in lessons() {
+                    if w::lesson_row(
+                        ui,
+                        p,
+                        self.progress.current_lesson == item.id,
+                        lesson_mark(&course, &self.progress, item),
+                        &item.id,
+                        &item.title,
+                    ) {
+                        self.open_lesson(&item.id);
                     }
-                    if !open {
-                        continue;
-                    }
-                    for lesson in lessons() {
-                        let mark = if self.progress.is_done(self.progress.pass, &lesson.id) {
-                            LessonMark::Done
-                        } else if lesson_is_unlocked(&course, &self.progress, lesson) {
-                            LessonMark::Open
-                        } else {
-                            LessonMark::Locked
-                        };
-                        let current =
-                            self.screen == Screen::Lesson && self.progress.current_lesson == lesson.id;
-                        if w::lesson_row(ui, p, current, mark, &lesson.id, &lesson.title) {
-                            self.open_lesson(&lesson.id);
-                        }
-                    }
-                    ui.add_space(6.0);
                 }
                 ui.add_space(12.0);
             });
@@ -1147,7 +1172,7 @@ impl CoachApp {
 
 // Other screens.
 impl CoachApp {
-    fn home(&mut self, ui: &mut Ui, p: Palette) {
+    fn learn(&mut self, ui: &mut Ui, p: Palette) {
         if let Some(err) = &self.load_error {
             w::message(ui, p, Tone::Bad, "The course could not be loaded", |ui| {
                 ui.label(err);
@@ -1192,34 +1217,51 @@ impl CoachApp {
         w::progress_bar(ui, p, ui.available_width(), done as f32 / total.max(1) as f32);
 
         w::section(ui, "Phases");
+        if self.open_phase.is_none() {
+            self.open_phase = self.lesson().map(|l| l.phase);
+        }
         for phase in &course.phases {
             let lessons = || course.lessons.iter().filter(|l| l.phase == phase.id);
             let count = lessons().count();
             let finished = lessons()
                 .filter(|l| self.progress.is_done(pass, &l.id))
                 .count();
-            w::entry_header(ui, |ui| {
-                ui.label(w::heavy(&format!("{}. {}", phase.id, phase.title), theme::BODY))
-                    .on_hover_text(&phase.why);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if finished == count {
-                        ui.label(RichText::new("Done").size(theme::SMALL).color(p.ok));
-                        ui.label(
-                            RichText::new(w::ICON_DONE)
-                                .size(11.0)
-                                .family(theme::icons())
-                                .color(p.ok),
-                        );
-                    } else {
-                        ui.label(w::small(p, format!("{finished} of {count}  \u{00B7}  {}", phase.hours)));
-                    }
-                });
-            });
+            let open = self.open_phase == Some(phase.id);
+            let title = format!("{}. {}", phase.id, phase.title);
+            let tally = if finished == count {
+                format!("Done  {finished}/{count}")
+            } else {
+                format!("{finished}/{count}  \u{00B7}  {}", phase.hours)
+            };
+            if w::phase_header(ui, p, open, &title, &tally) {
+                self.open_phase = (!open).then_some(phase.id);
+            }
             ui.label(w::small(p, &phase.goal));
+            if open {
+                ui.add_space(4.0);
+                for lesson in lessons() {
+                    let current = self.progress.current_lesson == lesson.id;
+                    if w::lesson_row(
+                        ui,
+                        p,
+                        current,
+                        lesson_mark(&course, &self.progress, lesson),
+                        &lesson.id,
+                        &lesson.title,
+                    ) {
+                        self.open_lesson(&lesson.id);
+                    }
+                }
+            }
+            ui.add_space(8.0);
             ui.separator();
         }
 
         w::section(ui, "Your record");
+        ui.label(format!(
+            "{}-day streak  \u{00B7}  {} XP",
+            self.progress.streak, self.progress.xp
+        ));
         let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
         ui.label(if self.progress.mcq_answered == 0 {
             "No quiz answers yet. Each phase ends with one question.".to_string()
@@ -1569,6 +1611,16 @@ fn note_heading(course: Option<&Course>, key: &str) -> String {
     heading
 }
 
+fn lesson_mark(course: &Course, progress: &Progress, lesson: &Lesson) -> LessonMark {
+    if progress.is_done(progress.pass, &lesson.id) {
+        LessonMark::Done
+    } else if lesson_is_unlocked(course, progress, lesson) {
+        LessonMark::Open
+    } else {
+        LessonMark::Locked
+    }
+}
+
 fn lesson_is_unlocked(course: &Course, progress: &Progress, lesson: &Lesson) -> bool {
     if progress.pass > 1 {
         let prev_pass_done = course
@@ -1734,7 +1786,7 @@ mod tests {
         progress.set_note("1:2.1".into(), "from yesterday".into());
         let mut app = app(progress);
         app.open_lesson("2.1");
-        app.go_to(Screen::Home);
+        app.go_to(Screen::Learn);
         assert_eq!(app.progress.note("1:2.1"), "from yesterday");
     }
 
@@ -1819,15 +1871,31 @@ mod tests {
     }
 
     #[test]
-    fn quiz_in_the_sidebar_keeps_an_open_phase_check() {
+    fn quiz_tab_keeps_an_open_phase_check() {
         let mut progress = at("0.7", 0);
         progress.completed.push(Progress::done_key(1, "0.7"));
         let mut app = app(progress);
         let lesson = app.lesson().unwrap().clone();
         app.start_phase_quiz(&lesson);
-        app.go_to(Screen::Home);
+        app.go_to(Screen::Learn);
         app.open_practice_quiz();
         assert!(app.quiz.as_ref().unwrap().finish_lesson);
+    }
+
+    #[test]
+    fn back_is_hidden_on_learn_and_lesson_but_shown_for_a_glossary_detour() {
+        let mut app = app(at("2.1", 1));
+        assert!(!app.show_back());
+        app.open_lesson("2.1");
+        assert_eq!(app.screen, Screen::Lesson);
+        assert!(!app.show_back());
+        app.glossary_query = "VNet".into();
+        app.go_to(Screen::Glossary);
+        assert!(app.show_back());
+        assert_eq!(app.back_label(), "Back to lesson");
+        app.go_back();
+        assert_eq!(app.screen, Screen::Lesson);
+        assert!(!app.show_back());
     }
 
     /// Draws every screen at the default and the smallest window size into target/snapshots.
@@ -1876,8 +1944,14 @@ mod tests {
                 stage.scroll(600.0, 300.0, 5000.0, |ctx| app.draw(ctx));
             };
 
-            shoot("home", learner("2.1", 1), &idle);
-            shoot("home-setup", learner("2.1", 1), &|stage, app| {
+            shoot("learn", learner("2.1", 1), &idle);
+            shoot("more-menu", learner("2.1", 1), &|stage, app| {
+                stage.click_text("More", |ctx| app.draw(ctx));
+            });
+            shoot("pass-menu", learner("2.1", 1), &|stage, app| {
+                stage.click_text("Pass 1", |ctx| app.draw(ctx));
+            });
+            shoot("learn-setup", learner("2.1", 1), &|stage, app| {
                 bottom(stage, app);
                 app.tools = result(false, "1 tool is missing", "Azure CLI: found\nDocker: not on PATH");
                 stage.click_text("Setup", |ctx| app.draw(ctx));
@@ -1932,6 +2006,9 @@ mod tests {
             });
             shoot("notes", on(learner("2.1", 1), Screen::Journal), &idle);
             shoot("glossary", on(learner("2.1", 1), Screen::Glossary), &idle);
+            shoot("glossary-from-lesson", on(learner("2.2", 0), Screen::Lesson), &|stage, app| {
+                stage.click_text("VNet", |ctx| app.draw(ctx));
+            });
             shoot("references", on(learner("2.1", 1), Screen::Refs), &idle);
             shoot("leftovers", on(learner("2.1", 1), Screen::Cost), &|stage, app| {
                 let list: String = (1..=40)
