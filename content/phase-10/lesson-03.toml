@@ -1,0 +1,52 @@
+id = "10.3"
+phase = 10
+title = "Pipelines, traces, README"
+roadmap_heading = "Lesson 10.3 - Pipelines, traces, README"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "One pipeline per service, PR validation, dev auto, prod approval, traces, README diagram"
+body = "You already practiced each piece. This lesson wires them onto the capstone: pipelines, traces, one alert, and a README diagram."
+pass2_body = "One pipeline per service, PR validation, dev auto, prod approval, traces, README diagram. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "One pipeline per service, PR validation, dev auto, prod approval, traces, README diagram. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Wire pipelines and traces"
+body = "Reuse Lesson 7.4 trigger/pr YAML and Lesson 7.5 DeployDev, plus a prod environment with approval. Put APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME on api-gateway, order-service, and document-service. Then send one request through the gateway."
+command = "# CI/CD: reuse Lesson 7.4 trigger/pr YAML and Lesson 7.5 DeployDev, plus a prod environment with approval.\n# Observability: APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME on api-gateway, order-service, document-service.\ncurl.exe -i http://<gateway-ip>/api/orders"
+hint = "Reuse the Phase 7 pipeline YAML and Phase 8 agent, then call /api/orders"
+check = "self"
+look_for = ["PR validation", "prod approval"]
+
+[[steps]]
+kind = "lab"
+title = "Create the CPU alert"
+body = "Replace the email. The alert watches aks-capstone node CPU and sends mail through action group ag-me."
+command = "az monitor action-group create -g rg-capstone -n ag-me --short-name me `\n  --action email lazaro \"you@example.com\"\n$AKS_ID = (az aks show -g rg-capstone -n aks-capstone --query id -o tsv).Trim()\naz monitor metrics alert create -g rg-capstone -n aks-node-cpu-high --scopes $AKS_ID `\n  --condition \"avg node_cpu_usage_percentage > 80\" --window-size 5m --evaluation-frequency 1m `\n  --action ag-me"
+hint = "Create action group ag-me, then the aks-node-cpu-high alert"
+check = "self"
+look_for = ["ag-me", "aks-node-cpu-high"]
+
+[[steps]]
+kind = "notes"
+title = "README diagram"
+body = "Write README.md with the architecture diagram: client, Gateway API, api-gateway, the two services, MySQL, Blob, Key Vault, ACR, and the pipeline path."
+
+[[steps]]
+kind = "look"
+title = "One request through the gateway"
+body = "A request through the gateway reaches MySQL and Blob with zero secrets in code, YAML or pipelines."
+command = "curl.exe -i http://<gateway-ip>/api/orders\ncurl.exe -i http://<gateway-ip>/api/documents"
+hint = "Call both gateway routes and confirm they succeed with no secrets in YAML"
+check = "self"
+look_for = ["/api/orders", "/api/documents"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "The capstone is the same path as Phases 6-8, rebuilt from empty, with one request you can trace."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

@@ -1,0 +1,41 @@
+id = "9.1"
+phase = 9
+title = "Create a queue and send a message as yourself"
+roadmap_heading = "Lesson 9.1 - Create a queue and send a message as yourself"
+must_do = false
+optional = true
+xp = 30
+
+[[steps]]
+kind = "mission"
+title = "Optional: Basic Service Bus namespace and queue order-created"
+body = """
+Service Bus is a queue. order-service can drop a message, and another worker can pick it up later.
+
+Same identity pattern as blobs: create the namespace, create the queue, then grant the data-plane role. Owner of the subscription is not enough to send a message with identity.
+"""
+pass2_body = "Optional: Basic Service Bus namespace and queue order-created. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Optional: Basic Service Bus namespace and queue order-created. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Create the group and the namespace"
+command = "$RG = \"rg-p9-messaging\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=9\n$SB = \"sb-lazaro-$(Get-Random -Maximum 99999)\"\naz servicebus namespace create -g $RG -n $SB -l $LOCATION --sku Basic"
+hint = "Create rg-p9-messaging and a Basic Service Bus namespace"
+check = "servicebus_in_group:rg-p9-messaging"
+look_for = ["Basic SKU", "$SB name"]
+
+[[steps]]
+kind = "lab"
+title = "Create the queue and grant Data Owner"
+body = "max-delivery-count 5 means a poison message is dead-lettered after five tries. Save $SB_ID, then grant Azure Service Bus Data Owner to yourself."
+command = "az servicebus queue create -g $RG --namespace-name $SB -n order-created --max-delivery-count 5\n$SB_ID = (az servicebus namespace show -g $RG -n $SB --query id -o tsv).Trim()\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"Azure Service Bus Data Owner\" --scope $SB_ID"
+hint = "Create queue order-created, save $SB_ID, grant Service Bus Data Owner"
+check = "servicebus_in_group:rg-p9-messaging"
+look_for = ["order-created"]
+
+[[steps]]
+kind = "explain"
+title = "Identity again"
+body = "Data Owner is the data-plane role, same pattern as blobs."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

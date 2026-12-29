@@ -1,0 +1,89 @@
+title = "Azure Coach — Spring microservices path"
+
+[[phases]]
+id = 0
+title = "Foundations and Azure CLI"
+goal = "Log in, create real resources, and learn the hierarchy from what you just built."
+why = "Every Key Vault, storage account, MySQL server and AKS cluster lives in a subscription, a resource group and a region."
+hours = "~10 h"
+badge = "CLI Apprentice"
+
+[[phases]]
+id = 1
+title = "Identity: Entra ID, RBAC, Managed Identity"
+goal = "Prove who can do what on which resource, and how a machine gets Azure access without a password."
+why = "Most 403 errors in Azure are identity and data-plane roles, not broken Spring code."
+hours = "~12 h"
+badge = "Identity"
+
+[[phases]]
+id = 2
+title = "Networking"
+goal = "Build a private path to storage and prove DNS looks different on your laptop and on a VM."
+why = "AKS pods reach Blob and MySQL through the network path you choose here."
+hours = "~14 h"
+badge = "Private Path"
+
+[[phases]]
+id = 3
+title = "Blob, Key Vault, App Configuration"
+goal = "Create the three services your Spring Boot apps already talk to, with no keys in YAML."
+why = "document-service should read secrets and config and upload blobs with identity, not connection strings."
+hours = "~20 h"
+badge = "No Secrets"
+
+[[phases]]
+id = 4
+title = "MySQL Flexible Server"
+goal = "Create managed MySQL, connect over TLS, restore to a point in time, run order-service."
+why = "order-service needs a real database, TLS, and a pool size that respects max_connections."
+hours = "~12 h"
+badge = "Database"
+
+[[phases]]
+id = 5
+title = "ACR and Kubernetes fundamentals"
+goal = "Push a Spring Boot image to ACR, then run it on a local cluster until failures feel ordinary."
+why = "AKS is Kubernetes. Practice locally before you spend student credit on a cluster."
+hours = "~14 h"
+badge = "Cluster Basics"
+
+[[phases]]
+id = 6
+title = "Azure Kubernetes Service"
+goal = "Create a small AKS cluster, put Gateway API in front, and let pods use Workload Identity."
+why = "This is the runtime for api-gateway, order-service and document-service."
+hours = "~30 h"
+badge = "Cluster"
+
+[[phases]]
+id = 7
+title = "Azure DevOps"
+goal = "Plan the work, protect main, and make a merge build, push and deploy with no secrets in YAML."
+why = "Your team ships through Boards, Repos and Pipelines."
+hours = "~24 h"
+badge = "Pipeline"
+
+[[phases]]
+id = 8
+title = "Monitoring"
+goal = "Follow one request, find a pod log with KQL, and get an email when something breaks."
+why = "When production fails you need traces and logs, not SSH folklore."
+hours = "~12 h"
+badge = "Trace"
+
+[[phases]]
+id = 9
+title = "Service Bus and Redis (optional)"
+goal = "Send a queue message, dead-letter a poison message, cache one lookup."
+why = "Useful extras once the core path works."
+hours = "~10 h"
+badge = "Messaging"
+
+[[phases]]
+id = 10
+title = "Capstone"
+goal = "Rebuild the whole stack from an empty subscription, then tear it down."
+why = "Comfort means you can do it again without copying every earlier lab."
+hours = "~20 h"
+badge = "Capstone"

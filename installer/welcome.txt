@@ -1,0 +1,7 @@
+Azure Coach is a hands-on tutor for the Spring microservices Azure path.
+
+You type every az command in PowerShell. The app gives the mission, waits while you work, then explains after you have seen Azure.
+
+This installer copies the app and lesson files into your user folder. It does not install Azure CLI, and it does not create or delete Azure resources.
+
+Lesson progress stays in %LOCALAPPDATA%\AzureCoach even if you uninstall the app.

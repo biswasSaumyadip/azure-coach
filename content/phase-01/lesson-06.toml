@@ -1,0 +1,45 @@
+id = "1.6"
+phase = 1
+title = "Optional: a second user, a group, and Reader"
+roadmap_heading = "Lesson 1.6 - Optional: a second user, a group, and Reader"
+must_do = false
+optional = true
+xp = 25
+
+[[steps]]
+kind = "mission"
+title = "Optional: group + Reader on the lab group"
+body = "Skip if short on time. Student tenants often block creating a second user or a service principal."
+pass2_body = "Skip if short on time. Student tenants often block creating a second user or a service principal. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Optional: group + Reader on the lab group. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Group and Reader"
+command = "az ad group create --display-name grp-readers --mail-nickname grp-readers\n$GROUP = (az ad group show --group grp-readers --query id -o tsv).Trim()\n# Create the user in the portal: Entra ID > Users > New user. Copy the object ID.\n# az ad group member add --group grp-readers --member-id <user-object-id>\n$RG_ID = (az group show -n $RG --query id -o tsv).Trim()\naz role assignment create --assignee-object-id $GROUP --assignee-principal-type Group `\n  --role Reader --scope $RG_ID"
+hint = "Create grp-readers, assign Reader on the resource group id"
+check = "self"
+look_for = ["grp-readers"]
+
+[[steps]]
+kind = "lab"
+title = "Optional service principal"
+body = "Often blocked on student tenants. Skip if it fails."
+command = "az ad sp create-for-rbac -n sp-lazaro-learn --role Reader --scopes $RG_ID"
+hint = "Only if the tenant allows creating a service principal"
+check = "self"
+look_for = ["appId", "Reader on the group"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "Reader can see the group. It cannot change resources. A second identity is how you prove scope."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "read"
+title = "Read if you do this lesson"
+
+[[steps.links]]
+label = "Application and service principal objects"
+url = "https://learn.microsoft.com/entra/identity-platform/app-objects-and-service-principals"

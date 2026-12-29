@@ -1,0 +1,27 @@
+id = "1.7"
+phase = 1
+title = "Tear down"
+roadmap_heading = "Lesson 1.7 - Tear down"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "teardown"
+title = "Delete rg-p1-identity the same day"
+body = "The VM costs money while it exists. You run the delete. Also delete the optional test user and grp-readers if you created them."
+command = "az group delete -n $RG --yes --no-wait"
+hint = "az group delete -n rg-p1-identity --yes --no-wait"
+check = "group_missing:rg-p1-identity"
+look_for = ["rg-p1-identity gone"]
+
+[[steps]]
+kind = "notes"
+title = "Phase 1 in your words"
+body = "Why can Owner manage a storage account and still fail to read blobs? What did the VM use instead of a password?"
+
+[[steps]]
+kind = "explain"
+title = "Must do"
+body = "Control plane vs data plane, --auth-mode login, user-assigned identity, role at resource scope, VM token from metadata, DefaultAzureCredential chain."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

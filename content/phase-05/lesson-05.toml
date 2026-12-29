@@ -1,0 +1,32 @@
+id = "5.5"
+phase = 5
+title = "One Helm chart, two services"
+roadmap_heading = "Lesson 5.5 - One Helm chart, two services"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Install order-service and document-service from one chart, two values files"
+pass2_body = "Install order-service and document-service from one chart, two values files. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Install order-service and document-service from one chart, two values files. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Helm upgrade --install"
+command = "helm upgrade --install order-service charts/spring-service -f values-order.yaml\nhelm upgrade --install document-service charts/spring-service -f values-document.yaml\nhelm list"
+hint = "helm upgrade --install twice with different values files"
+check = "self"
+look_for = ["two releases", "pods Running"]
+
+[[steps]]
+kind = "explain"
+title = "Eureka is optional on Kubernetes"
+body = "The Service name is DNS. Helm is how you stamp the same chart twice. Write $ACR down. rg-shared-acr stays."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "notes"
+title = "Phase 5 in your words"
+body = "How do you debug ImagePullBackOff, CrashLoopBackOff and OOMKilled?"

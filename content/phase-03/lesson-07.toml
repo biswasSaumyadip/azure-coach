@@ -1,0 +1,73 @@
+id = "3.7"
+phase = 3
+title = "Weekend: make document-service use all three with no secrets in YAML"
+roadmap_heading = "Lesson 3.7 - Weekend: make document-service use all three with no secrets in YAML"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "document-service with zero credentials in application.yml"
+body = """
+This is the weekend lab. document-service should read:
+- db-password from Key Vault
+- orders.page-size from App Configuration label dev
+- blobs in container documents, using your identity
+
+Use Spring Cloud Azure BOM and the three starters from the roadmap. No password in YAML.
+"""
+pass2_body = "Read db-password from Key Vault, orders.page-size from App Configuration label dev, upload and download to documents. Use Spring Cloud Azure BOM and the three starters from the roadmap. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "document-service with zero credentials in application.yml. Write the commands from memory."
+
+[[steps]]
+kind = "explain"
+title = "Read the Spring YAML in three pieces"
+body = """
+1. spring.config.import: optional:azureAppConfiguration tells Spring to load App Configuration at startup. optional means local tests can still start if Azure is off.
+2. keyvault.secret.property-source-enabled: Spring maps vault secrets to properties. db-password becomes a property the datasource can use.
+3. storage.blob.account-name and appconfiguration.stores: names only. No keys. Identity comes from az login on your laptop.
+
+Replace the three placeholders with $KV, $ST, and $AC. In tests, disable App Configuration and Key Vault so mvn verify works without Azure.
+"""
+
+[[steps]]
+kind = "lab"
+title = "Save the Spring config shape"
+body = "Use the YAML from the roadmap. Replace names. No passwords."
+command = "spring:\n  config:\n    import: optional:azureAppConfiguration\n  cloud:\n    azure:\n      keyvault:\n        secret:\n          property-source-enabled: true\n          property-sources:\n            - endpoint: https://<kv-name>.vault.azure.net/\n      storage:\n        blob:\n          account-name: <storage-account-name>\n      appconfiguration:\n        stores:\n          - endpoint: https://<appconfig-name>.azconfig.io\n            selects:\n              - key-filter: /application/\n                label-filter: dev"
+hint = "Use the YAML from the roadmap. Replace names. No passwords."
+check = "self"
+look_for = ["no password in YAML"]
+
+[[steps]]
+kind = "break"
+title = "Remove the blob role and restart"
+body = "Remove Storage Blob Data Contributor, restart the app, watch upload fail with 403. Put the role back."
+command = "az role assignment delete --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID\n# Restart document-service and try the upload. It should fail with 403.\naz role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+hint = "Delete the blob data role, restart, upload, then put the role back"
+check = "self"
+question = "What failed: the code, or the identity's data-plane role?"
+look_for = ["upload or list fails after the role is gone"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "document-service should read config and secrets with identity. A missing blob role should break upload, not hide behind a key."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Key Vault starter guide"
+url = "https://learn.microsoft.com/azure/developer/java/spring-framework/configure-spring-boot-starter-java-app-with-azure-key-vault"
+
+[[steps.links]]
+label = "Storage starter guide"
+url = "https://learn.microsoft.com/azure/developer/java/spring-framework/configure-spring-boot-starter-java-app-with-azure-storage"
+
+[[steps.links]]
+label = "App Configuration Spring Boot quickstart"
+url = "https://learn.microsoft.com/azure/azure-app-configuration/quickstart-java-spring-app"

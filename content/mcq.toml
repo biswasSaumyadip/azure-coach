@@ -1,0 +1,1490 @@
+# Multiple-choice questions. Difficulty 1 warm-up, 2 applied, 3 depth.
+# Shown after the lab, not before. The app picks difficulty from streaks.
+
+[[questions]]
+lesson = "0.1"
+difficulty = 1
+prompt = "What does az login leave on your PC?"
+choices = ["A new Azure subscription", "Tokens the CLI reuses", "A resource group", "A portal bookmark"]
+answer = 1
+explain = "az login stores tokens locally. Later az commands send those tokens to Azure Resource Manager."
+
+[[questions]]
+lesson = "0.1"
+difficulty = 2
+prompt = "az account show -o json is mainly useful because it lets you see"
+choices = ["Only the subscription display name", "Tenant, subscription, and user in one payload", "The password for the student account", "Every resource in every region"]
+answer = 1
+explain = "The JSON includes tenantId, subscription id and name, and user.name."
+
+[[questions]]
+lesson = "0.1"
+difficulty = 3
+prompt = "The CLI, the portal, and a later pipeline all manage Azure by talking to"
+choices = ["The storage account key", "Azure Resource Manager", "The VM metadata endpoint", "kubectl"]
+answer = 1
+explain = "ARM is the control plane. DefaultAzureCredential later gets a token the same way: identity first, then ARM or a data plane."
+
+[[questions]]
+lesson = "0.2"
+difficulty = 1
+prompt = "On this student subscription, which list decides where storage, Key Vault, MySQL, and AKS may go?"
+choices = ["az account list-locations", "The Allowed resource deployment regions policy", "The Windows timezone", "The resource group name"]
+answer = 1
+explain = "list-locations is the long trap list. Resources must use the student policy list. This lab uses centralindia."
+
+[[questions]]
+lesson = "0.2"
+difficulty = 2
+prompt = "Why can a resource group exist in a region that cannot hold a storage account?"
+choices = ["Groups ignore location", "A group is metadata; the student policy restricts the resources inside it", "Storage accounts have no region", "Policy only applies to VMs"]
+answer = 1
+explain = "The group can sit in many regions. The resources inside it still have to obey the allowed-region policy."
+
+[[questions]]
+lesson = "0.2"
+difficulty = 3
+prompt = "You type -l LOCATION in a later create command. What went wrong?"
+choices = ["LOCATION is a valid Azure region alias", "PowerShell passed the word LOCATION, not the $LOCATION variable", "Azure CLI ignores -l", "The group lock blocked the region"]
+answer = 1
+explain = "In PowerShell the region must be $LOCATION. The bare word LOCATION is not centralindia."
+
+[[questions]]
+lesson = "0.3"
+difficulty = 1
+prompt = "What is a resource group for?"
+choices = ["A DNS zone", "A lifecycle folder for resources that should be deleted together", "A billing invoice", "A Kubernetes namespace"]
+answer = 1
+explain = "Delete the group and everything in it goes away. That is why each lab uses one group."
+
+[[questions]]
+lesson = "0.3"
+difficulty = 2
+prompt = "The ARM id of rg-p0-basics contains"
+choices = ["Only the group name", "The subscription id and the group name", "The storage account key", "The VM private IP"]
+answer = 1
+explain = "az group show --query id prints a path with /subscriptions/.../resourceGroups/rg-p0-basics."
+
+[[questions]]
+lesson = "0.3"
+difficulty = 3
+prompt = "Tenant, subscription, resource group, resource. Which statement is true?"
+choices = ["A resource owns the tenant", "The tenant owns the subscription, the subscription owns groups, groups own resources", "Groups own subscriptions", "ARM ids skip the subscription"]
+answer = 1
+explain = "That hierarchy is why leftover scans start with az group list."
+
+[[questions]]
+lesson = "0.4"
+difficulty = 1
+prompt = "Which storage account name is valid?"
+choices = ["Bad_Name", "stlazarop0123", "ST-LAZARO", "ab"]
+answer = 1
+explain = "Names are globally unique, lowercase, 3-24 characters, letters and numbers only."
+
+[[questions]]
+lesson = "0.4"
+difficulty = 2
+prompt = "Why did Bad_Name fail?"
+choices = ["The region was wrong", "The name broke the storage naming rules", "The group lock was on", "Standard_LRS is unavailable"]
+answer = 1
+explain = "Uppercase and underscore are illegal. The error is the lesson."
+
+[[questions]]
+lesson = "0.4"
+difficulty = 3
+prompt = "az resource list -g $RG shows the storage account as"
+choices = ["A child subscription", "One resource inside the group", "A private DNS zone", "A Kubernetes Service"]
+answer = 1
+explain = "The group is the lifecycle. The account is the thing document-service will later talk to."
+
+[[questions]]
+lesson = "0.5"
+difficulty = 1
+prompt = "A CanNotDelete lock on the group stops"
+choices = ["Reads", "Delete of the group or its resources", "az login", "Tag changes only"]
+answer = 1
+explain = "The lock blocked az group delete. After the lock was removed, delete worked."
+
+[[questions]]
+lesson = "0.5"
+difficulty = 2
+prompt = "The lock is still on and you run az group delete --yes. What should happen?"
+choices = ["The group disappears", "Delete fails and the group stays", "Azure removes the lock for you", "Only tags are deleted"]
+answer = 1
+explain = "CanNotDelete means the delete must fail. If the group vanished, the lock was not in place."
+
+[[questions]]
+lesson = "0.5"
+difficulty = 3
+prompt = "A lock does not replace"
+choices = ["A delete confirmation", "Least-privilege roles and not putting secrets in YAML", "The need to tear labs down", "All of those"]
+answer = 3
+explain = "The lock is a safety rail against accidental delete. It does not grant data-plane access or clean up cost."
+
+[[questions]]
+lesson = "0.6"
+difficulty = 1
+prompt = "Where do you look when student credit drops?"
+choices = ["The VM hosts file", "Cost Management and the leftover group list", "kubectl logs only", "The Dockerfile"]
+answer = 1
+explain = "Portal cost views plus az group list and az resource list show what is still burning credit."
+
+[[questions]]
+lesson = "0.6"
+difficulty = 2
+prompt = "Which leftover is most likely to burn the $100 credit?"
+choices = ["An empty resource group", "A forgotten AKS cluster or running MySQL server", "A local hello.txt", "A stopped note in the app"]
+answer = 1
+explain = "AKS and MySQL are the expensive labs. Stop them when idle and delete the group when the phase is done."
+
+[[questions]]
+lesson = "0.6"
+difficulty = 3
+prompt = "Why tag every lab with owner and phase?"
+choices = ["Tags change the region", "Cost analysis and leftover hunts can filter to your labs", "Tags replace RBAC", "Tags create the budget"]
+answer = 1
+explain = "Tags do not protect credit by themselves. They make leftovers findable."
+
+[[questions]]
+lesson = "0.7"
+difficulty = 1
+prompt = "ARM is"
+choices = ["A storage SDK", "The control plane that CLI, portal, and pipelines call", "A MySQL engine", "A Helm chart"]
+answer = 1
+explain = "You already used ARM every time az created or showed a resource."
+
+[[questions]]
+lesson = "0.7"
+difficulty = 2
+prompt = "Why is centralindia required for resources on this account?"
+choices = ["It is the cheapest region on earth", "Student policy allows resource deployment only in a short list", "Resource groups cannot use other names", "SSH only works there"]
+answer = 1
+explain = "list-locations showed many regions. Policy listed the ones that can hold real resources."
+
+[[questions]]
+lesson = "0.7"
+difficulty = 3
+prompt = "Phase 0 is done when you can"
+choices = ["Recite every Azure region", "Explain the hierarchy, filter with --query, find credit, and delete rg-p0-basics", "Create AKS from memory", "Skip teardown"]
+answer = 1
+explain = "The later phases assume that hierarchy and a quiet subscription."
+
+[[questions]]
+lesson = "1.1"
+difficulty = 1
+prompt = "$ME should be"
+choices = ["Your Gmail address", "The signed-in user's object id", "The storage account name", "The VM password"]
+answer = 1
+explain = "az ad signed-in-user show --query id gives the GUID that role assignments use."
+
+[[questions]]
+lesson = "1.1"
+difficulty = 2
+prompt = "az role assignment list --assignee $ME --all is not empty because"
+choices = ["Storage keys grant Owner", "The student tenant already gave your user a powerful role", "The VM metadata service assigned it", "Tags create roles"]
+answer = 1
+explain = "You start powerful on the control plane. That still does not automatically read blobs."
+
+[[questions]]
+lesson = "1.1"
+difficulty = 3
+prompt = "document-service in AKS should not run as your user because"
+choices = ["Users cannot call ARM", "A pod needs its own identity, not a person's login", "RBAC ignores users", "CLI tokens never expire"]
+answer = 1
+explain = "Later the pod uses a managed identity or Workload Identity."
+
+[[questions]]
+lesson = "1.2"
+difficulty = 1
+prompt = "az storage blob list --auth-mode login fails with 403 while container create worked. Why?"
+choices = ["The account name is wrong", "Create is control plane; blob list with login is a data action Owner does not automatically get", "TLS is off", "The group is locked"]
+answer = 1
+explain = "A 403 here is the lesson working."
+
+[[questions]]
+lesson = "1.2"
+difficulty = 2
+prompt = "blob list without --auth-mode login returns [] because"
+choices = ["The container is missing", "The CLI fell back to the account key and skipped RBAC", "The region changed", "The lock hid the blobs"]
+answer = 1
+explain = "Keys bypass RBAC. Always pass --auth-mode login when you mean use my identity."
+
+[[questions]]
+lesson = "1.2"
+difficulty = 3
+prompt = "If document-service uses a storage key, you will not see this 403 because"
+choices = ["Keys still need Storage Blob Data Contributor", "The key is a data-plane secret that skips the role check", "AKS blocks keys", "ARM rejects keys"]
+answer = 1
+explain = "Identity makes the missing role visible. A key hides it."
+
+[[questions]]
+lesson = "1.3"
+difficulty = 1
+prompt = "Which role lets your user upload hello.txt with --auth-mode login?"
+choices = ["Reader", "Storage Blob Data Contributor", "Owner only", "AcrPull"]
+answer = 1
+explain = "That is the data-plane role. Wait a few minutes after the assignment."
+
+[[questions]]
+lesson = "1.3"
+difficulty = 2
+prompt = "The blob command did not change. What changed?"
+choices = ["The account key", "The role assignment on that storage account", "The region", "The NSG"]
+answer = 1
+explain = "Scope matters. The role was granted on $ST_ID, not on the whole subscription."
+
+[[questions]]
+lesson = "1.3"
+difficulty = 3
+prompt = "Later the pod identity should get Storage Blob Data Contributor"
+choices = ["On every subscription", "On the one storage account it uses", "Only on the resource group lock", "Never, keys are required"]
+answer = 1
+explain = "Least privilege is the same idea as this lesson, with a managed identity instead of your user."
+
+[[questions]]
+lesson = "1.4"
+difficulty = 1
+prompt = "A managed identity has"
+choices = ["A password in YAML", "No password; Azure holds the credential", "Only a storage key", "A kubeconfig file"]
+answer = 1
+explain = "principalId is who RBAC sees. clientId is what the VM or pod asks for."
+
+[[questions]]
+lesson = "1.4"
+difficulty = 2
+prompt = "You assign Storage Blob Data Contributor to id-orders with"
+choices = ["The identity password", "--assignee-object-id $PRINCIPAL_ID and principal type ServicePrincipal", "The storage account key", "A SAS token"]
+answer = 1
+explain = "The role goes on $ST_ID, same scope idea as Lesson 1.3."
+
+[[questions]]
+lesson = "1.4"
+difficulty = 3
+prompt = "Workload Identity in Phase 6 is"
+choices = ["A new kind of storage key", "The managed-identity idea on AKS, still with no secret in YAML", "A replacement for DNS", "A portal-only feature"]
+answer = 1
+explain = "The pod asks for a token. Entra trusts the cluster issuer and the ServiceAccount."
+
+[[questions]]
+lesson = "1.5"
+difficulty = 1
+prompt = "Why run the SKU helper before az vm create?"
+choices = ["It creates the VM", "Student accounts often hit SkuNotAvailable on a hardcoded size", "It assigns the blob role", "It opens SSH"]
+answer = 1
+explain = "Pick an available x64 size from the table. Do not hardcode Standard_B1s."
+
+[[questions]]
+lesson = "1.5"
+difficulty = 2
+prompt = "On the VM, the token comes from"
+choices = ["A password file", "IMDS at 169.254.169.254", "The laptop's az login cache", "A SAS URL"]
+answer = 1
+explain = "The metadata service issues a token for id-orders. No password is stored on the VM."
+
+[[questions]]
+lesson = "1.5"
+difficulty = 3
+prompt = "DefaultAzureCredential on your laptop uses az login. In Azure it uses"
+choices = ["The storage key", "Managed identity", "A client secret in application.yml", "The NSG"]
+answer = 1
+explain = "Same Java code, different credential in the chain."
+
+[[questions]]
+lesson = "1.6"
+difficulty = 1
+prompt = "Reader on the lab group lets a principal"
+choices = ["Upload blobs", "See resources, not change them", "Delete the group", "Read Key Vault secrets by default"]
+answer = 1
+explain = "Reader is control-plane read. It is not Storage Blob Data Contributor."
+
+[[questions]]
+lesson = "1.6"
+difficulty = 2
+prompt = "Student tenants often block"
+choices = ["az group list", "Creating a second user or a service principal", "az account show", "Tags"]
+answer = 1
+explain = "That is why this lesson is optional. Skip if the tenant refuses."
+
+[[questions]]
+lesson = "1.6"
+difficulty = 3
+prompt = "A group role assignment is useful because"
+choices = ["Groups ignore RBAC", "You grant Reader once and add members later", "Groups replace managed identity", "Groups store storage keys"]
+answer = 1
+explain = "The member inherits the group's role. The data plane is still a separate role."
+
+[[questions]]
+lesson = "1.7"
+difficulty = 1
+prompt = "Why delete rg-p1-identity the same day?"
+choices = ["The group lock requires it", "The VM costs money while it exists", "RBAC expires at midnight", "SSH keys leak otherwise"]
+answer = 1
+explain = "You run the delete. The app will not delete Azure resources for you."
+
+[[questions]]
+lesson = "1.7"
+difficulty = 2
+prompt = "Owner can manage a storage account and still fail to read blobs because"
+choices = ["Owner is a data-plane role", "Control plane and data plane are different permissions", "SSH is required for blobs", "The account name is case-sensitive"]
+answer = 1
+explain = "That split is the Phase 1 idea."
+
+[[questions]]
+lesson = "1.7"
+difficulty = 3
+prompt = "The VM listed blobs with no password because"
+choices = ["Public access was on", "It fetched a token for id-orders from metadata", "The NSG allowed anonymous blobs", "The key was in cloud-init"]
+answer = 1
+explain = "That is the managed identity path you will reuse on AKS."
+
+[[questions]]
+lesson = "2.1"
+difficulty = 1
+prompt = "snet-app is for"
+choices = ["The private endpoint", "The VM", "The storage account itself", "The portal"]
+answer = 1
+explain = "VNet 10.10.0.0/16, snet-app 10.10.1.0/24, snet-pe 10.10.2.0/24."
+
+[[questions]]
+lesson = "2.1"
+difficulty = 2
+prompt = "The NSG on snet-app should allow SSH"
+choices = ["From the whole internet", "Only from your IP", "From any VNet", "From the storage account"]
+answer = 1
+explain = "One hole, your IP with /32."
+
+[[questions]]
+lesson = "2.1"
+difficulty = 3
+prompt = "You draw the network before creating it so you can see"
+choices = ["The invoice first", "Laptop, public blob, VM, private endpoint, and DNS as separate doors", "Only the VM size", "The Helm values"]
+answer = 1
+explain = "Private endpoint without private DNS is the failure you will prove later."
+
+[[questions]]
+lesson = "2.2"
+difficulty = 1
+prompt = "The allow-ssh-myip rule source should be"
+choices = ["0.0.0.0/0", "Your public IP with /32", "10.10.0.0/16", "The storage hostname"]
+answer = 1
+explain = "Invoke-RestMethod https://api.ipify.org gets that IP."
+
+[[questions]]
+lesson = "2.2"
+difficulty = 2
+prompt = "snet-app must show nsg-app because"
+choices = ["Azure creates it automatically", "You attached the NSG to the subnet", "The VM image includes it", "Private DNS requires it"]
+answer = 1
+explain = "The NSG is a rule list on the subnet, not a separate firewall appliance."
+
+[[questions]]
+lesson = "2.2"
+difficulty = 3
+prompt = "Default deny with one SSH hole means"
+choices = ["HTTP is open", "SSH from any other address should fail", "The VM has no private IP", "Storage is private already"]
+answer = 1
+explain = "AKS nodes sit in subnets with NSGs too."
+
+[[questions]]
+lesson = "2.3"
+difficulty = 1
+prompt = "--nsg '\"\"' on az vm create is there to"
+choices = ["Open SSH to the world", "Stop Azure creating a second NSG on the NIC", "Disable the public IP", "Attach the private endpoint"]
+answer = 1
+explain = "The subnet NSG is the one you already built."
+
+[[questions]]
+lesson = "2.3"
+difficulty = 2
+prompt = "The VM private IP should be in"
+choices = ["10.10.2.0/24", "10.10.1.0/24", "A public Azure range", "127.0.0.1"]
+answer = 1
+explain = "snet-app is 10.10.1.0/24. Public IP is only how you SSH from the laptop."
+
+[[questions]]
+lesson = "2.3"
+difficulty = 3
+prompt = "Public IP and private IP are different because"
+choices = ["Azure assigns two names to the same address", "Public is the laptop SSH path; private is how the VNet talks", "Private IPs work on the internet", "NSGs remove private IPs"]
+answer = 1
+explain = "The private endpoint later also gets a private IP."
+
+[[questions]]
+lesson = "2.4"
+difficulty = 1
+prompt = "Before the private endpoint, nslookup of the blob hostname from laptop and VM should show"
+choices = ["10.10.2.x on both", "A public IP on both", "NXDOMAIN", "The VM private IP"]
+answer = 1
+explain = "You need that public baseline before you hide the account."
+
+[[questions]]
+lesson = "2.4"
+difficulty = 2
+prompt = "You grant Storage Blob Data Contributor again because"
+choices = ["NSGs require it", "The new account is a new data-plane scope", "Private DNS needs a role", "SSH uses blob roles"]
+answer = 1
+explain = "Same identity lesson, new storage account."
+
+[[questions]]
+lesson = "2.4"
+difficulty = 3
+prompt = "You look up DNS from the VM as well as the laptop because"
+choices = ["The laptop cannot run nslookup", "After private DNS, those two answers should split", "The VM has no public IP", "Storage keys live on the VM"]
+answer = 1
+explain = "Laptop stays public. VM should later see 10.10.2.x."
+
+[[questions]]
+lesson = "2.5"
+difficulty = 1
+prompt = "The private endpoint A record should start with"
+choices = ["10.10.1.", "10.10.2.", "20.", "127."]
+answer = 1
+explain = "The endpoint lives in snet-pe."
+
+[[questions]]
+lesson = "2.5"
+difficulty = 2
+prompt = "The private DNS zone is required because"
+choices = ["It creates the VM", "It makes the blob hostname resolve to the private IP inside the VNet", "It replaces RBAC", "It opens public access"]
+answer = 1
+explain = "Miss DNS and the VM still tries the public path."
+
+[[questions]]
+lesson = "2.5"
+difficulty = 3
+prompt = "AKS pods reaching private storage need"
+choices = ["Only a public firewall rule", "The same private endpoint plus private DNS story", "A storage key in the image", "Node SSH"]
+answer = 1
+explain = "The hostname stays the same. The answer inside the VNet changes."
+
+[[questions]]
+lesson = "2.6"
+difficulty = 1
+prompt = "After private DNS, the VM nslookup should return"
+choices = ["A public IP", "10.10.2.x", "The laptop IP", "NXDOMAIN"]
+answer = 1
+explain = "The laptop still sees the public IP. That split is the proof."
+
+[[questions]]
+lesson = "2.6"
+difficulty = 2
+prompt = "After --public-network-access Disabled, blob list from the laptop"
+choices = ["Still works with the key", "Fails because the public door is closed", "Creates a new endpoint", "Opens SSH"]
+answer = 1
+explain = "The VM can still resolve 10.10.2.x. Identity is still required on both paths."
+
+[[questions]]
+lesson = "2.6"
+difficulty = 3
+prompt = "Same hostname, two worlds means"
+choices = ["Azure renamed the account", "Public DNS and private DNS answer differently for the same blob name", "The NSG rewrote the name", "TLS changed the hostname"]
+answer = 1
+explain = "Disabling public access closed the laptop path. DNS did the split."
+
+[[questions]]
+lesson = "2.7"
+difficulty = 1
+prompt = "A service endpoint"
+choices = ["Puts a private IP in your VNet", "Lets the subnet use the public service endpoint", "Replaces the NSG", "Creates a VPN"]
+answer = 1
+explain = "Traffic still uses the public endpoint. There is no private IP in the VNet."
+
+[[questions]]
+lesson = "2.7"
+difficulty = 2
+prompt = "Public endpoint plus firewall rules means"
+choices = ["The service is fully private", "The service stays public; only listed IPs or VNets enter", "DNS is private", "The VM has no public IP"]
+answer = 1
+explain = "That is a different door from a private endpoint."
+
+[[questions]]
+lesson = "2.7"
+difficulty = 3
+prompt = "A private endpoint without private DNS fails after public access is disabled because"
+choices = ["The endpoint has no IP", "The client still resolves the public address and that door is closed", "RBAC is removed", "The VNet CIDR changes"]
+answer = 1
+explain = "Draw that path before you tear rg-p2-network down."
+
+[[questions]]
+lesson = "3.1"
+difficulty = 1
+prompt = "The hello.txt upload in this lesson uses"
+choices = ["The account key", "--auth-mode login", "A SAS", "Anonymous public access"]
+answer = 1
+explain = "The command used your Entra token. No key in the command."
+
+[[questions]]
+lesson = "3.1"
+difficulty = 2
+prompt = "TLS1_2 and --allow-blob-public-access false are there to"
+choices = ["Speed up upload", "Keep the account off old TLS and anonymous public blobs", "Create the container", "Assign the role"]
+answer = 1
+explain = "Identity still needs Storage Blob Data Contributor and a short wait."
+
+[[questions]]
+lesson = "3.1"
+difficulty = 3
+prompt = "document-service should upload later with"
+choices = ["The account key in YAML", "A managed identity", "Anonymous access", "The VM password"]
+answer = 1
+explain = "Same data-plane role, different principal."
+
+[[questions]]
+lesson = "3.2"
+difficulty = 1
+prompt = "After delete, the live blob list hides hello.txt. --include d shows"
+choices = ["Nothing", "The deleted entry while retention is on", "The account key", "The lock"]
+answer = 1
+explain = "Then you upload hello.txt again."
+
+[[questions]]
+lesson = "3.2"
+difficulty = 2
+prompt = "Versioning and 7-day delete retention exist so"
+choices = ["Uploads skip RBAC", "A mistaken delete can be recovered", "Public access turns on", "The group cannot be deleted"]
+answer = 1
+explain = "If retention were off, the mistaken delete would be gone."
+
+[[questions]]
+lesson = "3.2"
+difficulty = 3
+prompt = "Soft-deleted blobs are not the same as"
+choices = ["A live blob", "A Key Vault purge, which is a separate delayed action", "A snapshot of the VM", "An NSG rule"]
+answer = 0
+explain = "The live list and the deleted list are different views of the same container."
+
+[[questions]]
+lesson = "3.3"
+difficulty = 1
+prompt = "This SAS is signed with"
+choices = ["The account key", "Your identity, --auth-mode login --as-user", "The VM password", "A Kubernetes Secret"]
+answer = 1
+explain = "User delegation SAS. When it expires, the URL dies."
+
+[[questions]]
+lesson = "3.3"
+difficulty = 2
+prompt = "The expiry is 30 minutes UTC because"
+choices = ["Azure requires exactly 30", "A download link should be short-lived", "RBAC takes 30 minutes", "The blob deletes itself"]
+answer = 1
+explain = "The service still never stores the account key."
+
+[[questions]]
+lesson = "3.3"
+difficulty = 3
+prompt = "A SAS is not a replacement for"
+choices = ["A short download URL", "Giving the app a long-lived account key", "HTTPS", "A container name"]
+answer = 1
+explain = "The app should still use identity. SAS is a temporary door."
+
+[[questions]]
+lesson = "3.4"
+difficulty = 1
+prompt = "The vault is created with"
+choices = ["Access policies only", "--enable-rbac-authorization true", "A storage key", "Public anonymous secrets"]
+answer = 1
+explain = "Then you assign Key Vault Secrets Officer and wait."
+
+[[questions]]
+lesson = "3.4"
+difficulty = 2
+prompt = "Setting db-password twice creates"
+choices = ["Two vaults", "Two versions of the same secret name", "A new resource group", "A lock"]
+answer = 1
+explain = "Show returns the current value, SecondPassword!2."
+
+[[questions]]
+lesson = "3.4"
+difficulty = 3
+prompt = "Apps that pin a version keep the old password. Apps that read current"
+choices = ["Fail", "Get the rotated value", "Get the account key", "Skip RBAC"]
+answer = 1
+explain = "order-service should read db-password from the vault, not from application.yml."
+
+[[questions]]
+lesson = "3.5"
+difficulty = 1
+prompt = "After secret delete, recover works because"
+choices = ["The secret was purged", "Key Vault soft-deleted it", "The group lock saved it", "RBAC copied it"]
+answer = 1
+explain = "list-deleted shows it, recover brings it back."
+
+[[questions]]
+lesson = "3.5"
+difficulty = 2
+prompt = "You recover the vault immediately so"
+choices = ["The name can be reused at once after purge", "Lesson 3.6 can still use it", "Public access turns on", "The SKU changes"]
+answer = 1
+explain = "Recreating the same vault name fails while the deleted vault is retained."
+
+[[questions]]
+lesson = "3.5"
+difficulty = 3
+prompt = "A pipeline that deletes and recreates a vault with the same name fails until"
+choices = ["The NSG is rebuilt", "Purge, or the retention period ends", "The storage key rotates", "The VM restarts"]
+answer = 1
+explain = "Soft delete is why names stick."
+
+[[questions]]
+lesson = "3.6"
+difficulty = 1
+prompt = "orders.page-size lives in"
+choices = ["Key Vault as a secret", "App Configuration, label dev", "The storage account key", "The NSG"]
+answer = 1
+explain = "Config is not a secret store."
+
+[[questions]]
+lesson = "3.6"
+difficulty = 2
+prompt = "The password in App Configuration is"
+choices = ["The raw password", "A Key Vault reference", "A SAS", "A kubeconfig"]
+answer = 1
+explain = "The password stays in Key Vault. Spring resolves the reference at startup."
+
+[[questions]]
+lesson = "3.6"
+difficulty = 3
+prompt = "One Free App Configuration store is allowed"
+choices = ["Per resource group", "Per subscription", "Per VM", "Per blob"]
+answer = 1
+explain = "Use --auth-mode login for the data-plane kv commands."
+
+[[questions]]
+lesson = "3.7"
+difficulty = 1
+prompt = "application.yml should contain"
+choices = ["The storage key and db password", "Endpoints and account name, no passwords", "The VM SSH key", "A kube admin token"]
+answer = 1
+explain = "spring.config.import: optional:azureAppConfiguration is required."
+
+[[questions]]
+lesson = "3.7"
+difficulty = 2
+prompt = "Removing Storage Blob Data Contributor and restarting should make upload"
+choices = ["Faster", "Fail with 403", "Use the account key automatically", "Skip TLS"]
+answer = 1
+explain = "The code did not change. The identity lost the data-plane role."
+
+[[questions]]
+lesson = "3.7"
+difficulty = 3
+prompt = "Unit tests disable App Configuration and Key Vault so"
+choices = ["Azure is faster", "mvn verify works without Azure credentials", "SAS tokens last longer", "The vault can be purged"]
+answer = 1
+explain = "The three starters still belong in the real app."
+
+[[questions]]
+lesson = "3.8"
+difficulty = 1
+prompt = "After deleting rg-p3-data you still list"
+choices = ["AKS nodes", "Deleted vaults", "Helm releases", "NSG rules"]
+answer = 1
+explain = "Purge only if you need the name again."
+
+[[questions]]
+lesson = "3.8"
+difficulty = 2
+prompt = "Re-creating a deleted vault name fails because"
+choices = ["The region changed", "Soft delete retained the vault", "The storage account still exists", "RBAC expired"]
+answer = 1
+explain = "That is the Phase 3 teardown trap."
+
+[[questions]]
+lesson = "3.8"
+difficulty = 3
+prompt = "Each service gets only the data-plane role it needs. document-service needs"
+choices = ["Owner on the subscription", "Blob data access, not Key Vault Officer", "AcrPush", "SQL admin"]
+answer = 1
+explain = "Least privilege starts here and returns in the capstone."
+
+[[questions]]
+lesson = "4.1"
+difficulty = 1
+prompt = "Public vs private access for Flexible Server is chosen"
+choices = ["Any time with a tag", "At creation", "Only in the portal after start", "By the NSG"]
+answer = 1
+explain = "You cannot casually flip that later."
+
+[[questions]]
+lesson = "4.1"
+difficulty = 2
+prompt = "--public-access $MYIP means"
+choices = ["The whole internet can connect", "Only your current IP is on the firewall", "TLS is off", "The server is private"]
+answer = 1
+explain = "If your IP changes, the firewall rule is stale."
+
+[[questions]]
+lesson = "4.1"
+difficulty = 3
+prompt = "The lab uses MySQL 8.4 because"
+choices = ["It disables TLS", "It is the LTS the roadmap asks for", "It has no firewall", "It skips SKU checks"]
+answer = 1
+explain = "order-service JDBC will use the fqdn and sslMode=REQUIRED."
+
+[[questions]]
+lesson = "4.2"
+difficulty = 1
+prompt = "Azure MySQL connections in this lab require"
+choices = ["SSL disabled", "TLS / SSL required", "A storage key", "SSH to the VM"]
+answer = 1
+explain = "Workbench, DBeaver, or mysql CLI with SSL required."
+
+[[questions]]
+lesson = "4.2"
+difficulty = 2
+prompt = "Connecting with --ssl-mode=DISABLED should"
+choices = ["Succeed faster", "Fail", "Create ordersdb", "Stop the server"]
+answer = 1
+explain = "Cleartext is refused. That failure is the lesson."
+
+[[questions]]
+lesson = "4.2"
+difficulty = 3
+prompt = "max_connections matters later because"
+choices = ["It sets the region", "Hikari pool size times replica count must stay under it", "It replaces TLS", "It stores the password"]
+answer = 1
+explain = "Write the number down after parameter show."
+
+[[questions]]
+lesson = "4.3"
+difficulty = 1
+prompt = "After stop and start, SELECT * FROM ping should"
+choices = ["Fail because disk was wiped", "Still return the row", "Require a new server name", "Disable TLS"]
+answer = 1
+explain = "Stop saves compute. Disk stays."
+
+[[questions]]
+lesson = "4.3"
+difficulty = 2
+prompt = "A stopped Flexible Server still"
+choices = ["Costs nothing", "Bills for disk and auto-starts after 30 days", "Deletes ordersdb", "Removes the firewall"]
+answer = 1
+explain = "Delete the group when Phase 4 is done."
+
+[[questions]]
+lesson = "4.3"
+difficulty = 3
+prompt = "Stop is not teardown because"
+choices = ["The server name changes", "Data, disk, and the resource still exist", "TLS turns off", "The group lock appears"]
+answer = 1
+explain = "Stopped is a pause. Delete is the end of the lab."
+
+[[questions]]
+lesson = "4.4"
+difficulty = 1
+prompt = "Point-in-time restore creates"
+choices = ["The same server rewound in place", "A new server", "A blob snapshot", "A new resource group only"]
+answer = 1
+explain = "You restore to $SERVER-restored, then delete that second server."
+
+[[questions]]
+lesson = "4.4"
+difficulty = 2
+prompt = "You restore to a time before id=2 so"
+choices = ["TLS turns on", "The restored ping table should not have the later row", "The firewall opens", "The SKU changes"]
+answer = 1
+explain = "Wait a few minutes after the insert so the restore time is meaningful."
+
+[[questions]]
+lesson = "4.4"
+difficulty = 3
+prompt = "Leaving the restored server running means"
+choices = ["Nothing, restore is free", "You pay for two servers", "The original is deleted", "Public access closes"]
+answer = 1
+explain = "Add your IP to the restored server, verify, then delete it immediately."
+
+[[questions]]
+lesson = "4.5"
+difficulty = 1
+prompt = "ad-admin create often needs"
+choices = ["A storage key", "A Graph-scoped login first", "SSL disabled", "A Helm chart"]
+answer = 1
+explain = "az login --scope https://graph.microsoft.com/.default"
+
+[[questions]]
+lesson = "4.5"
+difficulty = 2
+prompt = "The mysql token login uses"
+choices = ["The admin password", "An oss-rdbms access token", "A SAS", "The VM SSH key"]
+answer = 1
+explain = "If the student tenant blocks Entra admin, keep the password admin and continue."
+
+[[questions]]
+lesson = "4.5"
+difficulty = 3
+prompt = "Passwordless is the goal because"
+choices = ["TLS is optional", "The app should not need a password in YAML", "MySQL has no firewall", "RBAC is unused"]
+answer = 1
+explain = "The tenant blocking Entra is not a reason to put the password in application.yml."
+
+[[questions]]
+lesson = "4.6"
+difficulty = 1
+prompt = "The JDBC URL must include"
+choices = ["sslMode=DISABLED", "sslMode=REQUIRED", "A storage key", "The VM private IP"]
+answer = 1
+explain = "Host is <server>.mysql.database.azure.com, database ordersdb."
+
+[[questions]]
+lesson = "4.6"
+difficulty = 2
+prompt = "Hikari maximum-pool-size times replica count must stay"
+choices = ["Above max_connections", "Under max_connections", "Equal to the NSG priority", "Equal to the SAS expiry"]
+answer = 1
+explain = "You wrote max_connections down in 4.2."
+
+[[questions]]
+lesson = "4.6"
+difficulty = 3
+prompt = "Phase 5 uses a local MySQL container because"
+choices = ["Azure MySQL cannot do TLS", "rg-p4-mysql is deleted and the image lab should not keep the paid server", "Flyway requires Docker", "Entra only works locally"]
+answer = 1
+explain = "Tear down is part of the weekend lesson."
+
+[[questions]]
+lesson = "5.1"
+difficulty = 1
+prompt = "The runtime image runs as"
+choices = ["root", "USER spring, a non-root user", "azureuser", "the storage account"]
+answer = 1
+explain = "USER spring means the process is not root."
+
+[[questions]]
+lesson = "5.1"
+difficulty = 2
+prompt = "MaxRAMPercentage=75 is there so"
+choices = ["The image is smaller", "The JVM stays inside the container memory limit", "TLS is required", "Helm can scale"]
+answer = 1
+explain = "AKS will kill a container that ignores memory limits."
+
+[[questions]]
+lesson = "5.1"
+difficulty = 3
+prompt = "Spring Boot 3.3+ extracts layers with"
+choices = ["-Djarmode=layertools only", "-Djarmode=tools", "kubectl cp", "az acr build only"]
+answer = 1
+explain = "Older versions used layertools. The Dockerfile in the lesson uses tools."
+
+[[questions]]
+lesson = "5.2"
+difficulty = 1
+prompt = "rg-shared-acr stays until"
+choices = ["The end of Phase 5 only", "The capstone", "The VM is deleted", "The first AKS stop"]
+answer = 1
+explain = "Phase 6 --attach-acr needs $ACR."
+
+[[questions]]
+lesson = "5.2"
+difficulty = 2
+prompt = "If ACR Tasks are disabled, you"
+choices = ["Skip the registry", "Build locally and docker push", "Use the storage key", "Turn off TLS"]
+answer = 1
+explain = "az acr login, tag with the login server, push, show-tags."
+
+[[questions]]
+lesson = "5.2"
+difficulty = 3
+prompt = "Basic ACR is kept because"
+choices = ["It is free forever", "Later AKS pulls order-service from it", "It replaces Key Vault", "It stores progress.json"]
+answer = 1
+explain = "Write $ACR down. Do not delete the shared group yet."
+
+[[questions]]
+lesson = "5.3"
+difficulty = 1
+prompt = "The Service sends traffic only to pods that"
+choices = ["Have a public IP", "Pass the readiness probe", "Run as root", "Have a storage key"]
+answer = 1
+explain = "Readiness decides traffic. Liveness decides restart."
+
+[[questions]]
+lesson = "5.3"
+difficulty = 2
+prompt = "imagePullPolicy: IfNotPresent is for"
+choices = ["AKS pulling from ACR", "The local cluster using the image already on the machine", "Helm only", "MySQL"]
+answer = 1
+explain = "kind load docker-image order-service:0.1.0 if you use kind."
+
+[[questions]]
+lesson = "5.3"
+difficulty = 3
+prompt = "Requests and limits matter because"
+choices = ["They set the Azure region", "The scheduler and the OOM killer use them", "They replace probes", "They store secrets"]
+answer = 1
+explain = "You will prove OOMKilled in 5.4."
+
+[[questions]]
+lesson = "5.4"
+difficulty = 1
+prompt = "ImagePullBackOff means"
+choices = ["The probe path is wrong", "The kubelet cannot pull the image tag", "Memory is too low", "TLS failed"]
+answer = 1
+explain = "Debug with describe, logs --previous, and events."
+
+[[questions]]
+lesson = "5.4"
+difficulty = 2
+prompt = "A failed readiness probe can leave the pod Running while"
+choices = ["The image is missing", "The Service has 0 ready endpoints", "The node is stopped", "Helm is uninstalled"]
+answer = 1
+explain = "Running is not the same as ready."
+
+[[questions]]
+lesson = "5.4"
+difficulty = 3
+prompt = "OOMKilled shows up in"
+choices = ["az account show", "kubectl logs --previous after the memory limit is too small", "nslookup", "The SAS URL"]
+answer = 1
+explain = "These three errors come back on AKS."
+
+[[questions]]
+lesson = "5.5"
+difficulty = 1
+prompt = "Helm is used here to"
+choices = ["Create the VNet", "Install the same chart twice with two values files", "Rotate Key Vault", "Stop MySQL"]
+answer = 1
+explain = "order-service and document-service share charts/spring-service."
+
+[[questions]]
+lesson = "5.5"
+difficulty = 2
+prompt = "Eureka is optional on Kubernetes because"
+choices = ["Helm replaces DNS", "The Service name is DNS", "AKS disables HTTP", "Probes replace discovery"]
+answer = 1
+explain = "Pods call order-service:8080, not a Eureka registry."
+
+[[questions]]
+lesson = "5.5"
+difficulty = 3
+prompt = "After Phase 5 you should still have"
+choices = ["rg-p4-mysql running", "$ACR written down and rg-shared-acr present", "The Phase 2 VM", "Public blob access"]
+answer = 1
+explain = "The cluster lab needs that registry."
+
+[[questions]]
+lesson = "6.1"
+difficulty = 1
+prompt = "Do not assume Standard_B2s works. First"
+choices = ["Create the cluster", "Check quota and available 2-vCPU x64 SKUs", "Disable OIDC", "Delete ACR"]
+answer = 1
+explain = "SkuNotAvailable means pick another size from the helper."
+
+[[questions]]
+lesson = "6.1"
+difficulty = 2
+prompt = "az aks create here enables"
+choices = ["A stored client secret", "OIDC issuer, Workload Identity, and Key Vault CSI, and attaches ACR", "Public blob access", "ingress-nginx"]
+answer = 1
+explain = "Free tier, one node, overlay network."
+
+[[questions]]
+lesson = "6.1"
+difficulty = 3
+prompt = "The MC_ resource group is"
+choices = ["Yours to edit by hand", "Managed by AKS for nodes and disks", "The ACR group", "The MySQL group"]
+answer = 1
+explain = "rg-p6-aks is yours. Do not hand-edit the MC_ group."
+
+[[questions]]
+lesson = "6.2"
+difficulty = 1
+prompt = "az aks stop"
+choices = ["Deletes the cluster", "Deallocates the nodes so you stop paying for compute", "Removes ACR", "Disables OIDC"]
+answer = 1
+explain = "Confirm powerState, then start again when you need it."
+
+[[questions]]
+lesson = "6.2"
+difficulty = 2
+prompt = "A forgotten running node is dangerous because"
+choices = ["It deletes Key Vault", "It burns student credit overnight", "It rotates secrets", "It changes $LOCATION"]
+answer = 1
+explain = "Stop after every session."
+
+[[questions]]
+lesson = "6.2"
+difficulty = 3
+prompt = "Stop is not the same as"
+choices = ["A pause", "az group delete of rg-p6-aks", "kubectl get nodes", "powerState"]
+answer = 1
+explain = "The cluster still exists. Teardown is later."
+
+[[questions]]
+lesson = "6.3"
+difficulty = 1
+prompt = "Only this service is exposed through Gateway API"
+choices = ["order-service", "api-gateway", "document-service", "MySQL"]
+answer = 1
+explain = "The two services stay ClusterIP."
+
+[[questions]]
+lesson = "6.3"
+difficulty = 2
+prompt = "ingress-nginx is the wrong choice here because"
+choices = ["It is faster", "The roadmap treats it as end of support; Gateway API with Istio app routing is the path", "It cannot do HTTP", "AKS has no load balancer"]
+answer = 1
+explain = "CLI 2.86.0+ for --enable-gateway-api --enable-app-routing-istio."
+
+[[questions]]
+lesson = "6.3"
+difficulty = 3
+prompt = "Spring Cloud Gateway routes /api/orders to"
+choices = ["The public blob endpoint", "http://order-service:8080", "The laptop", "ACR"]
+answer = 1
+explain = "Clients hit the gateway. The gateway uses cluster DNS."
+
+[[questions]]
+lesson = "6.4"
+difficulty = 1
+prompt = "The federated credential subject must match"
+choices = ["The VM name", "system:serviceaccount:apps:document-service", "The storage key", "The NSG"]
+answer = 1
+explain = "Wrong subject means the pod cannot get a token."
+
+[[questions]]
+lesson = "6.4"
+difficulty = 2
+prompt = "The pod template needs"
+choices = ["A client secret", "azure.workload.identity/use: \"true\" and serviceAccountName: document-service", "The account key", "hostNetwork"]
+answer = 1
+explain = "The ServiceAccount annotation holds the client id."
+
+[[questions]]
+lesson = "6.4"
+difficulty = 3
+prompt = "This is the same idea as the Phase 1 VM because"
+choices = ["Both store passwords in YAML", "The workload asks Azure for a token and no secret is stored", "Both use SSH", "Both disable TLS"]
+answer = 1
+explain = "Entra trusts the AKS OIDC issuer plus the ServiceAccount subject."
+
+[[questions]]
+lesson = "6.5"
+difficulty = 1
+prompt = "The CSI path syncs db-password into"
+choices = ["application.yml in git", "A Kubernetes Secret named order-db", "The ACR image", "The NSG"]
+answer = 1
+explain = "SPRING_DATASOURCE_PASSWORD can then read that Secret."
+
+[[questions]]
+lesson = "6.5"
+difficulty = 2
+prompt = "The Spring starter path differs because"
+choices = ["It needs a storage key", "Java reads Key Vault at runtime", "It disables Workload Identity", "It opens public blob access"]
+answer = 1
+explain = "Ask your team which path they use."
+
+[[questions]]
+lesson = "6.5"
+difficulty = 3
+prompt = "The CSI volume mount needs the OIDC issuer, federated credential, and clientID. The use label is required"
+choices = ["Always", "Only if Java also requests Entra tokens via the Azure SDK", "Never", "Only for Helm"]
+answer = 1
+explain = "That note is in the lesson on purpose."
+
+[[questions]]
+lesson = "6.6"
+difficulty = 1
+prompt = "HPA on order-service scales on"
+choices = ["Disk size", "CPU percent, min 1 max 3", "The number of secrets", "SAS expiry"]
+answer = 1
+explain = "kubectl autoscale deployment order-service -n apps --cpu-percent=70 --min=1 --max=3"
+
+[[questions]]
+lesson = "6.6"
+difficulty = 2
+prompt = "--auto-upgrade-channel patch means"
+choices = ["The cluster is deleted nightly", "AKS can apply patch upgrades", "OIDC is disabled", "The node SKU changes to B1s"]
+answer = 1
+explain = "Check available upgrades first."
+
+[[questions]]
+lesson = "6.6"
+difficulty = 3
+prompt = "After this lesson you still"
+choices = ["Leave the cluster running overnight", "Stop the cluster after the session", "Delete ACR", "Turn public blob access on"]
+answer = 1
+explain = "Phase 6 is done when you can explain the create flags and the federated credential chain."
+
+[[questions]]
+lesson = "7.1"
+difficulty = 1
+prompt = "The epic in this lab is"
+choices = ["rg-p6-aks", "Order platform", "centralindia", "Standard_LRS"]
+answer = 1
+explain = "Features: order-service, document-service, api-gateway, CI/CD."
+
+[[questions]]
+lesson = "7.1"
+difficulty = 2
+prompt = "A commit mentions #<id> so"
+choices = ["Git ignores the branch policy", "The work item can be linked", "ACR login works", "The vault unseals"]
+answer = 1
+explain = "Later, branch policy can require a linked work item."
+
+[[questions]]
+lesson = "7.1"
+difficulty = 3
+prompt = "Boards are the plan because"
+choices = ["They create AKS", "Stories and features are what the pipeline and PR rules will point at", "They store secrets", "They replace Helm"]
+answer = 1
+explain = "The portal is the lab here."
+
+[[questions]]
+lesson = "7.2"
+difficulty = 1
+prompt = "main should require"
+choices = ["A storage key in the repo", "Reviewers, linked work items, comment resolution, and later build validation", "Public blob access", "A VM password"]
+answer = 1
+explain = "Import the Phase 3-6 code first."
+
+[[questions]]
+lesson = "7.2"
+difficulty = 2
+prompt = "A direct push to main should"
+choices = ["Succeed silently", "Fail the branch policy", "Delete the cluster", "Rotate the SAS"]
+answer = 1
+explain = "Read which policy blocked you."
+
+[[questions]]
+lesson = "7.2"
+difficulty = 3
+prompt = "Build validation cannot be required until"
+choices = ["The vault is purged", "The CI pipeline from 7.4 exists", "Redis is running", "The VM is created"]
+answer = 1
+explain = "Policy and pipeline are a pair."
+
+[[questions]]
+lesson = "7.3"
+difficulty = 1
+prompt = "azure-learn should use"
+choices = ["A stored client secret", "Workload identity federation", "The storage account key", "The VM password"]
+answer = 1
+explain = "Federation is the pipeline version of Workload Identity."
+
+[[questions]]
+lesson = "7.3"
+difficulty = 2
+prompt = "KubernetesManifest@1 can deploy only if the connection identity has"
+choices = ["Owner on the tenant", "AKS Cluster User, and RBAC Cluster Admin if Entra RBAC is on", "Storage Blob Data Owner on every account", "The MySQL password"]
+answer = 1
+explain = "That grant is on aks-learn."
+
+[[questions]]
+lesson = "7.3"
+difficulty = 3
+prompt = "order-service-kv is"
+choices = ["A Docker image", "A variable group linked to Key Vault", "A Helm chart", "An NSG"]
+answer = 1
+explain = "YAML still does not hold the password."
+
+[[questions]]
+lesson = "7.4"
+difficulty = 1
+prompt = "The pipeline runs Maven"
+choices = ["deploy only", "verify", "site", "docker only"]
+answer = 1
+explain = "A failing test must stop the push."
+
+[[questions]]
+lesson = "7.4"
+difficulty = 2
+prompt = "Docker buildAndPush is skipped when"
+choices = ["The branch is main", "The build reason is PullRequest", "ACR exists", "Java is 21"]
+answer = 1
+explain = "PRs test. main can push the image."
+
+[[questions]]
+lesson = "7.4"
+difficulty = 3
+prompt = "If verify fails, the image should"
+choices = ["Still push", "Not be pushed", "Delete ACR", "Stop AKS"]
+answer = 1
+explain = "That is the break-it check."
+
+[[questions]]
+lesson = "7.5"
+difficulty = 1
+prompt = "DeployDev targets namespace"
+choices = ["apps-prod", "apps", "kube-system", "default only"]
+answer = 1
+explain = "Prod later uses apps-prod and waits for approval."
+
+[[questions]]
+lesson = "7.5"
+difficulty = 2
+prompt = "A merge to main should"
+choices = ["Deploy prod immediately", "Deploy dev, then pause prod for approval", "Delete the cluster", "Skip tests"]
+answer = 1
+explain = "The environment approval is the gate."
+
+[[questions]]
+lesson = "7.5"
+difficulty = 3
+prompt = "Phase 7 is done when"
+choices = ["Secrets are in YAML", "A PR builds, merge deploys to dev, prod waits, and YAML has no secrets", "The VM is still running", "Redis is required"]
+answer = 1
+explain = "Keep aks-learn stopped when you are not deploying."
+
+[[questions]]
+lesson = "8.1"
+difficulty = 1
+prompt = "law-learn gets a daily cap of"
+choices = ["20 GB", "0.2 GB", "Unlimited", "2 TB"]
+answer = 1
+explain = "AKS logs add up fast. The cap is a cost guardrail."
+
+[[questions]]
+lesson = "8.1"
+difficulty = 2
+prompt = "appi-learn is linked to"
+choices = ["The storage account key", "The Log Analytics workspace", "The NSG", "Helm"]
+answer = 1
+explain = "Save the connection string for the Java agent."
+
+[[questions]]
+lesson = "8.1"
+difficulty = 3
+prompt = "The workspace lives in"
+choices = ["rg-p0-basics", "rg-p6-aks", "rg-p4-mysql", "rg-shared-acr only"]
+answer = 1
+explain = "Phase 8 reuses the AKS group."
+
+[[questions]]
+lesson = "8.2"
+difficulty = 1
+prompt = "Each service sets OTEL_SERVICE_NAME or APPLICATIONINSIGHTS_ROLE_NAME to"
+choices = ["The VM name", "api-gateway, order-service, or document-service", "The storage account", "centralindia"]
+answer = 1
+explain = "The application map needs those role names."
+
+[[questions]]
+lesson = "8.2"
+difficulty = 2
+prompt = "The agent jar is"
+choices = ["Installed by the NSG", "Copied into the image and added to JAVA_TOOL_OPTIONS", "A Key Vault secret", "A Helm hook"]
+answer = 1
+explain = "Rebuild, push, deploy, then send one request through the gateway."
+
+[[questions]]
+lesson = "8.2"
+difficulty = 3
+prompt = "One trace on the map should show"
+choices = ["Only the gateway", "All three services", "Only MySQL", "Only ACR"]
+answer = 1
+explain = "That is how you follow a request across the stack."
+
+[[questions]]
+lesson = "8.3"
+difficulty = 1
+prompt = "Container stdout lives in"
+choices = ["The ping table", "ContainerLogV2", "The SAS URL", "The NSG"]
+answer = 1
+explain = "Traces live in Application Insights. You need both."
+
+[[questions]]
+lesson = "8.3"
+difficulty = 2
+prompt = "az aks update --enable-azure-monitor-logs needs"
+choices = ["Azure CLI 2.91.0+ without old aks-preview", "SSL disabled", "A storage key", "The Phase 2 VM"]
+answer = 1
+explain = "Pass --workspace-resource-id $LAW_ID."
+
+[[questions]]
+lesson = "8.3"
+difficulty = 3
+prompt = "The KQL for one pod filters"
+choices = ["All namespaces", "PodNamespace apps and PodName starting with order-service", "Only kube-system", "The laptop hostname"]
+answer = 1
+explain = "Find one pod, not the whole cluster noise."
+
+[[questions]]
+lesson = "8.4"
+difficulty = 1
+prompt = "The CPU alert watches"
+choices = ["The laptop", "node_cpu_usage_percentage on the AKS id", "The blob count", "The SAS expiry"]
+answer = 1
+explain = "The action group emails you."
+
+[[questions]]
+lesson = "8.4"
+difficulty = 2
+prompt = "After the alert works, you"
+choices = ["Leave logs and the cluster running", "Disable AKS monitor logs and stop the cluster", "Delete ACR", "Open public blob access"]
+answer = 1
+explain = "Turn the expensive parts down."
+
+[[questions]]
+lesson = "8.4"
+difficulty = 3
+prompt = "To follow one request you open"
+choices = ["Only kubectl get nodes", "The trace across gateway and service, plus the pod log in KQL", "Only the portal cost page", "Only the Dockerfile"]
+answer = 1
+explain = "That is the Phase 8 check."
+
+[[questions]]
+lesson = "9.1"
+difficulty = 1
+prompt = "The data-plane role for the queue is"
+choices = ["Reader", "Azure Service Bus Data Owner", "AcrPull", "Owner on the tenant"]
+answer = 1
+explain = "Same identity pattern as blobs."
+
+[[questions]]
+lesson = "9.1"
+difficulty = 2
+prompt = "order-created is created with max-delivery-count"
+choices = ["1", "5", "100", "0"]
+answer = 1
+explain = "After 5 failed deliveries the message can dead-letter."
+
+[[questions]]
+lesson = "9.1"
+difficulty = 3
+prompt = "Basic SKU is used because"
+choices = ["It includes topics and geo-DR", "This optional lab only needs a queue, and cost matters", "It disables identity", "It replaces AKS"]
+answer = 1
+explain = "Phase 9 is optional."
+
+[[questions]]
+lesson = "9.2"
+difficulty = 1
+prompt = "document-service consumes with"
+choices = ["A storage key", "spring-cloud-azure-stream-binder-servicebus and the namespace", "SSH", "A SAS only"]
+answer = 1
+explain = "No connection string in the lesson path."
+
+[[questions]]
+lesson = "9.2"
+difficulty = 2
+prompt = "Throwing in the consumer is how you"
+choices = ["Speed up the queue", "Force retries until dead-letter", "Create the namespace", "Stop AKS"]
+answer = 1
+explain = "max-delivery-count 5 is the ceiling."
+
+[[questions]]
+lesson = "9.2"
+difficulty = 3
+prompt = "After the lab you delete"
+choices = ["rg-shared-acr", "rg-p9-messaging", "The progress file", "The vault in use by AKS"]
+answer = 1
+explain = "Optional labs still tear down."
+
+[[questions]]
+lesson = "9.3"
+difficulty = 1
+prompt = "Redis in this roadmap runs"
+choices = ["As Azure Cache on the student bill", "Locally in Docker on 6379", "Inside Key Vault", "On the MySQL server"]
+answer = 1
+explain = "Keep Redis off the student bill."
+
+[[questions]]
+lesson = "9.3"
+difficulty = 2
+prompt = "@Cacheable is added to"
+choices = ["The NSG", "An order lookup", "The Dockerfile USER line", "The SAS generator"]
+answer = 1
+explain = "The gateway route /api/orders/** gets a Redis-backed rate limiter."
+
+[[questions]]
+lesson = "9.3"
+difficulty = 3
+prompt = "A local Redis container is enough here because"
+choices = ["Azure has no Redis", "The lesson is the cache and rate-limit pattern, not another paid Azure resource", "AKS cannot use Redis", "TLS forbids Azure Cache"]
+answer = 1
+explain = "Optional, and cheap."
+
+[[questions]]
+lesson = "10.1"
+difficulty = 1
+prompt = "infra/create.ps1 must be"
+choices = ["A one-shot script that fails on rerun", "Idempotent, safe to rerun", "A portal export only", "A Helm chart"]
+answer = 1
+explain = "Rebuild from an empty subscription. Reuse rg-shared-acr."
+
+[[questions]]
+lesson = "10.1"
+difficulty = 2
+prompt = "The capstone group is"
+choices = ["rg-p0-basics", "rg-capstone", "rg-p2-network", "MC_ only"]
+answer = 1
+explain = "Tag resources. Use centralindia."
+
+[[questions]]
+lesson = "10.1"
+difficulty = 3
+prompt = "If you need the earlier lessons while writing the script, that is"
+choices = ["A reason to skip teardown", "A signal for Pass 2 or Pass 3, not a reason to skip the rebuild", "A reason to put secrets in YAML", "A reason to leave AKS running"]
+answer = 1
+explain = "Capstone is recall."
+
+[[questions]]
+lesson = "10.2"
+difficulty = 1
+prompt = "The only Gateway API target is"
+choices = ["order-service", "api-gateway", "document-service", "MySQL"]
+answer = 1
+explain = "The two services stay ClusterIP."
+
+[[questions]]
+lesson = "10.2"
+difficulty = 2
+prompt = "MySQL allows the AKS outbound IP because"
+choices = ["Public access is open to the world", "The firewall gets one rule for that outbound address", "TLS is off", "The vault is purged"]
+answer = 1
+explain = "Read effectiveOutboundIPs, then create the firewall rule."
+
+[[questions]]
+lesson = "10.2"
+difficulty = 3
+prompt = "Least privilege here means"
+choices = ["Every pod is Owner", "order-service gets Key Vault Secrets User; document-service also gets blob data access", "One shared storage key", "The pipeline uses your user password"]
+answer = 1
+explain = "No shared Owner for the pods."
+
+[[questions]]
+lesson = "10.3"
+difficulty = 1
+prompt = "A merged PR should reach"
+choices = ["prod with no approval", "dev automatically, and prod after approval", "only the laptop", "the deleted Phase 0 group"]
+answer = 1
+explain = "Same pipeline idea as Phase 7, now for the capstone."
+
+[[questions]]
+lesson = "10.3"
+difficulty = 2
+prompt = "A request through the gateway must reach MySQL and Blob with"
+choices = ["Keys in YAML", "Zero secrets in code, YAML, or pipelines", "The VM password", "Public blob access"]
+answer = 1
+explain = "That is the done-when check."
+
+[[questions]]
+lesson = "10.3"
+difficulty = 3
+prompt = "The README diagram is there so"
+choices = ["Azure can bill you", "You can point at the path from client to gateway to services to data", "Helm can scale", "The lock can be removed"]
+answer = 1
+explain = "Traces and one alert prove the path is observable."
+
+[[questions]]
+lesson = "10.4"
+difficulty = 1
+prompt = "Teardown deletes"
+choices = ["Only rg-p0-basics", "rg-capstone, rg-shared-acr, rg-p6-aks, and rg-p4-mysql if they remain", "Your progress file", "Azure CLI"]
+answer = 1
+explain = "Then list groups and resources. The subscription should be quiet."
+
+[[questions]]
+lesson = "10.4"
+difficulty = 2
+prompt = "You purge vaults only when"
+choices = ["You want the credit to drop faster with no reason", "You no longer need the name and retention is in the way", "The cluster is stopped", "The quiz streak is high"]
+answer = 1
+explain = "Soft delete still applies."
+
+[[questions]]
+lesson = "10.4"
+difficulty = 3
+prompt = "The pass is complete when"
+choices = ["AKS is still running", "Everything is deleted and credit has stopped dropping", "Secrets are in the pipeline YAML", "The installer is rebuilt"]
+answer = 1
+explain = "Then start the next pass if you want less help."

@@ -1,0 +1,58 @@
+id = "0.4"
+phase = 0
+title = "Create a storage account and inspect it three ways"
+roadmap_heading = "Lesson 0.4 - Create a storage account and inspect it three ways"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create a storage account, then break the name rules"
+body = "Storage account names are globally unique, lowercase, 3-24 characters, letters and numbers only. Create a valid one, inspect it, then try Bad_Name."
+pass2_body = "Storage account names are globally unique, lowercase, 3-24 characters, letters and numbers only. Create a valid one, inspect it, then try Bad_Name. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create a tagged Standard_LRS storage account in rg-p0-basics, inspect it, then cause a naming failure on purpose."
+
+[[steps]]
+kind = "lab"
+title = "Create the account"
+command = "$ST = \"stlazarop0$(Get-Random -Maximum 99999)\"\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --tags owner=lazaro phase=0"
+hint = "Random suffix on the name, az storage account create with Standard_LRS"
+check = "storage_in_group:rg-p0-basics"
+fail_hint = "Name must be lowercase letters and numbers only. Keep $RG and $LOCATION set."
+look_for = ["storage account name", "Standard_LRS"]
+
+[[steps]]
+kind = "look"
+title = "Inspect it three ways"
+command = "az storage account show -n $ST -g $RG -o table\naz storage account show -n $ST -g $RG -o json\naz resource list -g $RG -o table\naz resource list -g $RG --query \"[].{name:name, type:type, location:location}\" -o table"
+hint = "show as table, show as json, resource list, resource list with --query"
+check = "storage_in_group:rg-p0-basics"
+look_for = ["sku", "location", "Microsoft.Storage/storageAccounts"]
+
+[[steps]]
+kind = "break"
+title = "Bad_Name must fail"
+body = "Run the create with a name that breaks the rules. Read the error. That error is the lesson."
+command = "az storage account create -n \"Bad_Name\" -g $RG -l $LOCATION --sku Standard_LRS"
+hint = "az storage account create -n \"Bad_Name\" ..."
+check = "self"
+fail_hint = "The create should fail. If it succeeded, the name rules were not broken."
+question = "Why did Bad_Name fail, and why does a storage account name have to be globally unique?"
+look_for = ["the create error"]
+
+[[steps]]
+kind = "explain"
+title = "The account is a resource inside the group"
+body = "az resource list shows the storage account as one resource in rg-p0-basics. The group is the lifecycle. The account is the thing your app will later talk to."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "document-service will upload blobs to an account like this, using identity, not a key in YAML."
+
+[[steps]]
+kind = "read"
+title = "Price one account"
+body = "Skim the pricing calculator and price one Standard_LRS storage account in Central India."
+
+[[steps.links]]
+label = "Azure pricing calculator"
+url = "https://azure.microsoft.com/pricing/calculator/"

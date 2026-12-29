@@ -1,0 +1,60 @@
+id = "0.2"
+phase = 0
+title = "Regions are not all equal on this account"
+roadmap_heading = "Lesson 0.2 - Regions are not all equal on this account"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Find the regions this subscription actually allows"
+body = "Click Next for each command. First list every region with az account list-locations. Then run the policy query that prints the regions this subscription allows for real resources. Then set $LOCATION = \"centralindia\"."
+pass2_body = "Click Next for each command. First list every region with az account list-locations. Then run the policy query that prints the regions this subscription allows for real resources. Then set $LOCATION = \"centralindia\". Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Discover allowed resource regions on this student subscription and set $LOCATION."
+
+[[steps]]
+kind = "lab"
+title = "List every region name"
+body = "You will see a long list. That list is a trap on a student subscription."
+command = "az account list-locations --query \"[].name\" -o tsv"
+hint = "az account list-locations with a --query for names"
+check = "self"
+look_for = ["southindia", "eastus", "centralindia"]
+
+[[steps]]
+kind = "lab"
+title = "Ask policy what resources may use"
+body = "A resource group can live in many regions. Storage, Key Vault, MySQL and AKS can only go in the student policy list."
+command = "az policy assignment list --query \"[?displayName=='Allowed resource deployment regions'].parameters.listOfAllowedLocations.value\" -o tsv"
+hint = "az policy assignment list, filter the Allowed resource deployment regions assignment"
+check = "policy_regions"
+fail_hint = "If the query is empty, you may be on the wrong subscription. Run az account show."
+look_for = ["centralindia", "eastasia", "indiasouthcentral", "koreacentral", "malaysiawest"]
+
+[[steps]]
+kind = "lab"
+title = "Set $LOCATION"
+body = "Never pass the word LOCATION. In PowerShell it must be a variable."
+command = "$LOCATION = \"centralindia\""
+hint = "$LOCATION = \"centralindia\""
+check = "self"
+fail_hint = "If you typed LOCATION=centralindia, that is bash. PowerShell needs $LOCATION."
+look_for = ["centralindia"]
+
+[[steps]]
+kind = "break"
+title = "The LOCATION trap"
+body = "Print $LOCATION. Later labs must pass -l $LOCATION. The bare word LOCATION is a region name Azure does not have."
+command = "$LOCATION\n# Later, this is the trap:\n# az storage account create -n sttrap -g $RG -l LOCATION --sku Standard_LRS"
+hint = "Print $LOCATION. Never pass the word LOCATION as the region."
+check = "self"
+question = "What is the difference between a region that can hold a resource group and a region that can hold a storage account on this subscription?"
+look_for = ["centralindia printed from $LOCATION"]
+
+[[steps]]
+kind = "explain"
+title = "Two region lists"
+body = "az account list-locations shows many regions. Those work for the group only. Resources must be in the student policy list. Use centralindia unless a later SKU is missing there."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "AKS, MySQL, Key Vault and storage in later phases all inherit this $LOCATION."

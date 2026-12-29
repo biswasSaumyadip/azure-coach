@@ -1,0 +1,54 @@
+id = "2.6"
+phase = 2
+title = "Prove the DNS split, then close the public door"
+roadmap_heading = "Lesson 2.6 - Prove the DNS split, then close the public door"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Laptop public, VM 10.10.2.x, then disable public access"
+body = """
+Same hostname, two answers:
+- On your laptop, nslookup still returns a public IP
+- On the VM, nslookup should return 10.10.2.x because private DNS is linked to the VNet
+
+Then disable public network access. The laptop path should fail. The VM path is the one AKS will use later.
+"""
+pass2_body = "Laptop public, VM 10.10.2.x, then disable public access. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Prove the DNS split, disable public network access, show the laptop data-plane call fails."
+
+[[steps]]
+kind = "look"
+title = "Laptop nslookup"
+body = "Run this in the same PowerShell window where $ST is set. Write down the public IP."
+command = "# Laptop PowerShell\nnslookup \"$ST.blob.core.windows.net\""
+hint = "nslookup the blob hostname on the laptop"
+check = "self"
+look_for = ["laptop public IP"]
+
+[[steps]]
+kind = "look"
+title = "VM nslookup"
+body = "SSH to vm-test and run this. Replace the storage account name. The answer should be 10.10.2.x."
+command = "# On the VM\nnslookup <paste-storage-account-name>.blob.core.windows.net"
+hint = "nslookup the blob hostname on the VM"
+check = "self"
+look_for = ["VM 10.10.2.x"]
+
+[[steps]]
+kind = "break"
+title = "Close the public door"
+body = "Disable public network access, then try blob list from the laptop. The laptop call should fail. Identity is still required on the private path too."
+command = "az storage account update -n $ST -g $RG --public-network-access Disabled\naz storage blob list --account-name $ST -c demo --auth-mode login -o table"
+hint = "Disable public network access, then blob list from the laptop"
+check = "self"
+question = "Why does the laptop fail now, while the VM can still resolve 10.10.2.x?"
+look_for = ["public blob list fails", "VM private path still works or fails for a named reason"]
+
+[[steps]]
+kind = "explain"
+title = "Same hostname, two worlds"
+body = "Private DNS changed the answer inside the VNet. Disabling public access closed the laptop path. Identity is still required on both paths."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

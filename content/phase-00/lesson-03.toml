@@ -1,0 +1,56 @@
+id = "0.3"
+phase = 0
+title = "Create a resource group and look at the hierarchy"
+roadmap_heading = "Lesson 0.3 - Create a resource group and look at the hierarchy"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create rg-p0-basics and read its id"
+body = "A resource group is a folder for resources that share a lifecycle. Create it, tag it, then prove the id contains your subscription and the group name."
+pass2_body = "A resource group is a folder for resources that share a lifecycle. Create it, tag it, then prove the id contains your subscription and the group name. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create the Phase 0 resource group in $LOCATION with the roadmap tags, then inspect its ARM id."
+
+[[steps]]
+kind = "lab"
+title = "Create and show the group"
+body = "Keep one PowerShell window so $LOCATION and $RG stay alive."
+command = "$RG = \"rg-p0-basics\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=0\naz group show -n $RG -o json"
+hint = "Set $RG, az group create with location and tags, then az group show"
+check = "group_exists:rg-p0-basics"
+fail_hint = "If create failed, check $LOCATION is centralindia and you are logged in."
+look_for = ["rg-p0-basics", "centralindia", "owner"]
+
+[[steps]]
+kind = "lab"
+title = "List groups, then filter by tag"
+command = "az group list -o table\naz group list --query \"[?tags.phase=='0'].{name:name, location:location}\" -o table"
+hint = "az group list, then --query on tags.phase"
+check = "group_exists:rg-p0-basics"
+look_for = ["phase 0 group in the filtered table"]
+
+[[steps]]
+kind = "look"
+title = "Read the ARM id"
+body = "Run az group show -n $RG --query id -o tsv. The path contains your subscription ID and rg-p0-basics."
+command = "az group show -n $RG --query id -o tsv"
+hint = "az group show --query id"
+check = "group_exists:rg-p0-basics"
+look_for = ["/subscriptions/", "rg-p0-basics"]
+
+[[steps]]
+kind = "explain"
+title = "Delete the group and everything in it goes away"
+body = "That is why every lab in this roadmap uses one group. Tenant owns the subscription. The subscription owns resource groups. Resource groups own resources."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "Later, rg-p3-data, rg-p6-aks and rg-capstone are the same idea."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "What is Azure Resource Manager"
+url = "https://learn.microsoft.com/azure/azure-resource-manager/management/overview"

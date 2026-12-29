@@ -1,0 +1,36 @@
+id = "9.2"
+phase = 9
+title = "Two services, one queue, one dead-letter"
+roadmap_heading = "Lesson 9.2 - Two services, one queue, one dead-letter"
+must_do = false
+optional = true
+xp = 30
+
+[[steps]]
+kind = "mission"
+title = "Publish OrderCreated, consume it, throw until dead-letter, then delete the group"
+pass2_body = "Publish OrderCreated, consume it, throw until dead-letter, then delete the group. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Publish OrderCreated, consume it, throw until dead-letter, then delete the group. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Spring binder"
+body = "order-service publishes. document-service consumes with spring-cloud-azure-stream-binder-servicebus. Throw in the consumer to dead-letter after 5 deliveries."
+command = "spring.cloud.azure.servicebus.namespace=<sb-name>"
+hint = "Set the Service Bus namespace on both services. No connection string."
+check = "self"
+look_for = ["dead-letter after max delivery"]
+
+[[steps]]
+kind = "teardown"
+title = "Delete rg-p9-messaging"
+command = "az group delete -n rg-p9-messaging --yes --no-wait"
+hint = "az group delete -n rg-p9-messaging --yes --no-wait"
+check = "group_missing:rg-p9-messaging"
+look_for = ["rg-p9-messaging gone"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "A poison message that keeps throwing should land in the dead-letter queue, not block the live queue forever."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

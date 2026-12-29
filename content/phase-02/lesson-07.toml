@@ -1,0 +1,34 @@
+id = "2.7"
+phase = 2
+title = "Name the other two doors, then tear down"
+roadmap_heading = "Lesson 2.7 - Name the other two doors, then tear down"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "explain"
+title = "The other two doors"
+body = "Public endpoint + firewall rules: the service stays public, only listed IPs or VNets enter. Service endpoints: the subnet is allowed into the public service. Traffic still uses the public endpoint. There is no private IP in your VNet."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "notes"
+title = "Draw the AKS path"
+body = """
+You already built this path with a VM. Now redraw it with a pod.
+
+Draw:
+[AKS pod] --> private DNS lookup of the blob hostname --> 10.10.2.x --> [private endpoint] --> [storage]
+
+Then write why this fails if the private endpoint exists but private DNS is missing: the pod still gets the public IP, and public access is disabled.
+"""
+
+[[steps]]
+kind = "teardown"
+title = "Delete rg-p2-network today"
+body = "The VM and private endpoint cost money while they exist."
+command = "az group delete -n $RG --yes --no-wait"
+hint = "az group delete -n rg-p2-network --yes --no-wait"
+check = "group_missing:rg-p2-network"
+look_for = ["rg-p2-network gone"]

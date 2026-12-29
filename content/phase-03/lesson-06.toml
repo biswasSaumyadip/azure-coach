@@ -1,0 +1,54 @@
+id = "3.6"
+phase = 3
+title = "Put config in App Configuration, including a Key Vault reference"
+roadmap_heading = "Lesson 3.6 - Put config in App Configuration, including a Key Vault reference"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Free App Configuration store, page size, Key Vault reference, feature flag"
+body = """
+App Configuration holds settings, not the password itself.
+- orders.page-size = 20 is config
+- spring.datasource.password is a reference to the Key Vault secret
+- new-checkout is a feature flag
+
+One Free tier store is allowed per subscription. Keep --auth-mode login.
+"""
+pass2_body = "One Free tier store is allowed per subscription. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Free App Configuration store, page size, Key Vault reference, feature flag. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Create the store and grant Data Owner"
+body = "Same pattern as storage and Key Vault: create, save the ARM id, grant the data-plane role, wait."
+command = "$AC = \"appcs-lazaro-p3-$(Get-Random -Maximum 99999)\"\naz appconfig create -n $AC -g $RG -l $LOCATION --sku Free\n$AC_ID = (az appconfig show -n $AC -g $RG --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"App Configuration Data Owner\" --scope $AC_ID"
+hint = "appconfig create Free, save $AC_ID, App Configuration Data Owner"
+check = "resource_type_in_group:rg-p3-data:Microsoft.AppConfiguration/configurationStores"
+look_for = ["Free SKU", "$AC name"]
+
+[[steps]]
+kind = "lab"
+title = "Set page size, Key Vault reference, and feature flag"
+body = "The Key Vault reference uses https://$KV.vault.azure.net/secrets/db-password. The password stays in the vault."
+command = "az appconfig kv set -n $AC --key \"/application/orders.page-size\" --value 20 --label dev --auth-mode login --yes\naz appconfig kv set-keyvault -n $AC --key \"/application/spring.datasource.password\" --label dev `\n  --secret-identifier \"https://$KV.vault.azure.net/secrets/db-password\" --auth-mode login --yes\naz appconfig feature set -n $AC --feature new-checkout --label dev --auth-mode login --yes\naz appconfig kv list -n $AC --auth-mode login -o table"
+hint = "kv set, set-keyvault, feature set, kv list --auth-mode login"
+check = "resource_type_in_group:rg-p3-data:Microsoft.AppConfiguration/configurationStores"
+look_for = ["Key Vault reference", "orders.page-size"]
+
+[[steps]]
+kind = "explain"
+title = "Config is not a secret store"
+body = "orders.page-size is config. The password stays in Key Vault. App Configuration only holds a reference."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "Spring reads label dev and resolves the Key Vault reference at startup."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "What is App Configuration"
+url = "https://learn.microsoft.com/azure/azure-app-configuration/overview"

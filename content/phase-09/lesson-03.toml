@@ -1,0 +1,27 @@
+id = "9.3"
+phase = 9
+title = "Redis locally: cache one lookup, rate-limit one route"
+roadmap_heading = "Lesson 9.3 - Redis locally: cache one lookup, rate-limit one route"
+must_do = false
+optional = true
+xp = 25
+
+[[steps]]
+kind = "mission"
+title = "Run Redis in Docker, cache one order lookup, rate-limit /api/orders/**"
+pass2_body = "Run Redis in Docker, cache one order lookup, rate-limit /api/orders/**. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Run Redis in Docker, cache one order lookup, rate-limit /api/orders/**. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Local Redis"
+command = "docker run --rm -p 6379:6379 redis:7"
+hint = "docker run redis:7 on 6379"
+check = "self"
+look_for = ["Redis on 6379"]
+
+[[steps]]
+kind = "explain"
+title = "Keep Redis off the student bill"
+body = "The roadmap runs Redis locally. @Cacheable on an order lookup. Redis-backed RequestRateLimiter on the gateway route."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

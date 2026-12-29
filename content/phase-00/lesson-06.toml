@@ -1,0 +1,44 @@
+id = "0.6"
+phase = 0
+title = "Protect the student credit"
+roadmap_heading = "Lesson 0.6 - Protect the student credit"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Find remaining credit and list leftovers"
+body = "Use the portal to look. Use the CLI to list. A forgotten AKS cluster can burn the $100 credit."
+pass2_body = "Use the portal to look. Use the CLI to list. A forgotten AKS cluster can burn the $100 credit. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Find remaining student credit, list every group and resource, and set a budget or a weekly reminder."
+
+[[steps]]
+kind = "lab"
+title = "Portal: credit, cost, budgets"
+body = "1. Subscriptions > your subscription > Overview: write down remaining credit.\n2. Cost Management > Cost analysis: group by resource group.\n3. Create budget alerts at $10, $25 and $50, or set a weekly calendar reminder if budgets are not supported."
+check = "self"
+look_for = ["remaining credit", "cost by resource group"]
+
+[[steps]]
+kind = "lab"
+title = "CLI leftover list"
+command = "az group list --query \"[].{name:name, location:location}\" -o table\naz resource list --query \"[].{name:name, type:type, rg:resourceGroup}\" -o table"
+hint = "az group list and az resource list with --query"
+check = "leftovers"
+look_for = ["group names", "resource types"]
+
+[[steps]]
+kind = "explain"
+title = "Credit is the real budget"
+body = "When credit runs out, resources stop. That protects you from a bill and can also end the learning early. One resource group per lab, tags, weekend credit check."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "Phase 6 AKS and Phase 4 MySQL are the expensive ones. Stop them when idle."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Create and manage budgets"
+url = "https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets"

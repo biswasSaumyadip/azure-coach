@@ -1,0 +1,71 @@
+id = "2.5"
+phase = 2
+title = "Add a private endpoint and a private DNS zone"
+roadmap_heading = "Lesson 2.5 - Add a private endpoint and a private DNS zone"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Give blob a private IP in snet-pe"
+body = """
+Two pieces, both required:
+1. Private endpoint pe-blob: a private IP in snet-pe that points at your storage account
+2. Private DNS zone privatelink.blob.core.windows.net: inside the VNet, the blob hostname must resolve to that 10.10.2.x address
+
+If you create the endpoint and skip DNS, the VM still looks up the public IP.
+"""
+pass2_body = "Give blob a private IP in snet-pe. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create privatelink.blob.core.windows.net, link it to vnet-learn, create pe-blob, attach the DNS zone group."
+
+[[steps]]
+kind = "lab"
+title = "Create the private DNS zone and link it"
+body = "The zone name must be exactly privatelink.blob.core.windows.net. The link attaches that zone to vnet-learn. -e false means registration is off; this zone is for the private endpoint records."
+command = "az network private-dns zone create -g $RG -n privatelink.blob.core.windows.net\naz network private-dns link vnet create -g $RG -z privatelink.blob.core.windows.net `\n  -n link-vnet-learn -v vnet-learn -e false"
+hint = "Create the privatelink blob zone, then link it to vnet-learn"
+check = "self"
+look_for = ["privatelink.blob.core.windows.net", "link-vnet-learn"]
+
+[[steps]]
+kind = "lab"
+title = "Create the private endpoint"
+body = "$ST_ID is the storage account from Lesson 2.4. --group-id blob means this endpoint is for Blob, not file or queue. The subnet must be snet-pe."
+command = "az network private-endpoint create -g $RG -n pe-blob --vnet-name vnet-learn --subnet snet-pe `\n  --private-connection-resource-id $ST_ID --group-id blob --connection-name pe-blob-conn"
+hint = "private-endpoint create pe-blob on snet-pe, group-id blob, resource id $ST_ID"
+check = "pe_in_group:rg-p2-network"
+look_for = ["pe-blob"]
+
+[[steps]]
+kind = "lab"
+title = "Attach DNS and list the A record"
+body = "The DNS zone group writes the A record. Then list A records. The IP should start with 10.10.2."
+command = "az network private-endpoint dns-zone-group create -g $RG --endpoint-name pe-blob -n default `\n  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob\n\naz network private-dns record-set a list -g $RG -z privatelink.blob.core.windows.net -o table"
+hint = "Create the DNS zone group, then list A records"
+check = "pe_in_group:rg-p2-network"
+fail_hint = "If the A record is missing, the DNS zone group was not attached."
+look_for = ["A record IP starts with 10.10.2."]
+
+[[steps]]
+kind = "explain"
+title = "Private endpoint without private DNS still fails later"
+body = "The endpoint gives a private IP. The zone makes the blob hostname resolve to that IP inside the VNet. Miss the DNS piece and the VM still tries the public path."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "AKS pods use the same DNS story to reach private storage."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "What is a private endpoint"
+url = "https://learn.microsoft.com/azure/private-link/private-endpoint-overview"
+
+[[steps.links]]
+label = "Private endpoint DNS integration"
+url = "https://learn.microsoft.com/azure/private-link/private-endpoint-dns-integration"
+
+[[steps.links]]
+label = "Private endpoint DNS zone names"
+url = "https://learn.microsoft.com/azure/private-link/private-endpoint-dns"

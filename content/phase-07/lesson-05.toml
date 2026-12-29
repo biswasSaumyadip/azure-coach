@@ -1,0 +1,58 @@
+id = "7.5"
+phase = 7
+title = "CD to dev, then an approval on prod"
+roadmap_heading = "Lesson 7.5 - CD to dev, then an approval on prod"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "DeployDev to apps, DeployProd waits for approval"
+body = """
+CD means the pipeline deploys after a good build.
+
+DeployDev targets environment dev and namespace apps. It runs after Build, and not on a pull request.
+DeployProd is the same shape, targeting a prod environment with a manual approval and namespace apps-prod.
+
+Keep aks-learn stopped when you are not deploying.
+"""
+pass2_body = "DeployDev to apps, DeployProd waits for approval. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "DeployDev to apps, DeployProd waits for approval. Write the commands from memory."
+
+[[steps]]
+kind = "explain"
+title = "Read the DeployDev stage"
+body = """
+dependsOn: Build: do not deploy a failed test run.
+condition: skip pull requests. A PR already ran verify in 7.4.
+environment: dev: Azure DevOps can attach checks to this name.
+KubernetesManifest@1: apply the manifests artifact to aks-learn, and replace the image with the tag this build pushed.
+"""
+
+[[steps]]
+kind = "lab"
+title = "Add the CD deploy stage YAML"
+body = "Add this DeployDev stage. Then create a prod environment with a manual approval, add a DeployProd stage targeting namespace apps-prod, and verify the pipeline pauses for approval."
+command = "  - stage: DeployDev\n    dependsOn: Build\n    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))\n    jobs:\n      - deployment: Deploy\n        environment: dev\n        strategy:\n          runOnce:\n            deploy:\n              steps:\n                - task: KubernetesManifest@1\n                  inputs:\n                    action: deploy\n                    connectionType: azureResourceManager\n                    azureSubscriptionConnection: azure-learn\n                    azureResourceGroup: rg-p6-aks\n                    kubernetesCluster: aks-learn\n                    namespace: apps\n                    manifests: $(Pipeline.Workspace)/manifests/*.yaml\n                    containers: $(acrName).azurecr.io/$(imageRepo):$(tag)\n"
+hint = "Add DeployDev, then a prod environment with manual approval"
+check = "self"
+look_for = ["DeployDev", "prod environment"]
+
+[[steps]]
+kind = "look"
+title = "Prod pauses"
+body = "Merge to main. Dev deploys. Prod waits for your approval."
+check = "self"
+look_for = ["dev deployed", "prod waiting for approval"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "Dev can deploy on merge. Prod waits for a person. That pause is the approval."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "notes"
+title = "Phase 7 in your words"
+body = "Confirm: PR triggers build validation, merge deploys to dev, prod waits, no secrets in YAML."

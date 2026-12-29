@@ -1,0 +1,56 @@
+id = "5.1"
+phase = 5
+title = "Build a small non-root image"
+roadmap_heading = "Lesson 5.1 - Build a small non-root image"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Build order-service:0.1.0 and hit /actuator/health"
+body = """
+A container image is the app plus a Java runtime. This Dockerfile uses two stages:
+- build: JDK compiles the jar and splits it into layers
+- run: JRE only, user spring, not root
+
+Spring Boot 3.3+ uses -Djarmode=tools. Older versions use -Djarmode=layertools. Put this Dockerfile in order-service, then build and run it.
+"""
+pass2_body = "Spring Boot 3.3+ uses -Djarmode=tools. Older versions use -Djarmode=layertools. Put this Dockerfile in order-service, then build and run it. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Build order-service:0.1.0 and hit /actuator/health. Write the commands from memory."
+
+[[steps]]
+kind = "explain"
+title = "Read the Dockerfile in two stages"
+body = """
+Build stage: copy the project, run Maven, extract layers. The JDK image is large. It does not ship.
+
+Run stage: JRE, useradd spring, USER spring, copy the extracted layers, start JarLauncher.
+
+JAVA_TOOL_OPTIONS MaxRAMPercentage=75 tells the JVM to use most of the container memory, not the whole laptop.
+"""
+
+[[steps]]
+kind = "lab"
+title = "Save the Dockerfile"
+body = "Put this file in the order-service folder, next to pom.xml."
+command = "FROM eclipse-temurin:21-jdk AS build\nWORKDIR /app\nCOPY . .\nRUN ./mvnw -q -DskipTests package && \\\n    java -Djarmode=tools -jar target/*.jar extract --layers --launcher --destination extracted\n\nFROM eclipse-temurin:21-jre\nRUN useradd -r -u 1001 spring\nUSER spring\nWORKDIR /app\nCOPY --from=build /app/extracted/dependencies/ ./\nCOPY --from=build /app/extracted/spring-boot-loader/ ./\nCOPY --from=build /app/extracted/snapshot-dependencies/ ./\nCOPY --from=build /app/extracted/application/ ./\nENV JAVA_TOOL_OPTIONS=\"-XX:MaxRAMPercentage=75\"\nENTRYPOINT [\"java\", \"org.springframework.boot.loader.launch.JarLauncher\"]\n"
+hint = "Use the multi-stage non-root Dockerfile from the roadmap"
+check = "self"
+look_for = ["USER spring", "MaxRAMPercentage"]
+
+[[steps]]
+kind = "lab"
+title = "Build and run"
+body = "Build from the folder that contains order-service. Then run and open http://localhost:8080/actuator/health."
+command = "docker build -t order-service:0.1.0 ./order-service\ndocker run --rm -p 8080:8080 order-service:0.1.0"
+hint = "docker build then docker run -p 8080:8080"
+check = "self"
+look_for = ["http://localhost:8080/actuator/health responds"]
+
+[[steps]]
+kind = "explain"
+title = "Non-root and RAM percentage"
+body = "USER spring means the process is not root. MaxRAMPercentage=75 keeps the JVM inside the container limit."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "AKS will kill a container that ignores memory limits. You will prove that in 5.4."

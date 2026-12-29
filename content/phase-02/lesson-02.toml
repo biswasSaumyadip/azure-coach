@@ -1,0 +1,88 @@
+id = "2.2"
+phase = 2
+title = "Create the VNet, subnets and NSG"
+roadmap_heading = "Lesson 2.2 - Create the VNet, subnets and NSG"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Build vnet-learn and lock SSH to your IP"
+body = """
+You drew this network in 2.1. Now create the boxes.
+
+Keep one PowerShell window. $RG and $LOCATION must stay set for the rest of Phase 2.
+
+What you will create, in order:
+1. Resource group rg-p2-network
+2. VNet vnet-learn with range 10.10.0.0/16, and the first subnet snet-app = 10.10.1.0/24
+3. Second subnet snet-pe = 10.10.2.0/24
+4. NSG nsg-app that allows SSH only from your public IP, then attach it to snet-app
+"""
+pass2_body = "Build vnet-learn, both subnets, and an NSG that allows SSH only from your public IP. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create rg-p2-network, VNet, two subnets, NSG allowing SSH only from your public IP."
+
+[[steps]]
+kind = "lab"
+title = "Create the group"
+body = "This group holds every Phase 2 resource. Tags help leftover scan find it later."
+command = "$RG = \"rg-p2-network\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=2"
+hint = "Set $RG and $LOCATION, then az group create"
+check = "group_exists:rg-p2-network"
+look_for = ["rg-p2-network"]
+
+[[steps]]
+kind = "lab"
+title = "Create the VNet and snet-app"
+body = "10.10.0.0/16 is the whole VNet. snet-app takes 10.10.1.0/24, the slice where the VM will live."
+command = "az network vnet create -g $RG -n vnet-learn --address-prefixes 10.10.0.0/16 `\n  --subnet-name snet-app --subnet-prefixes 10.10.1.0/24"
+hint = "az network vnet create with vnet-learn, 10.10.0.0/16, snet-app 10.10.1.0/24"
+check = "vnet_exists:rg-p2-network:vnet-learn"
+look_for = ["vnet-learn", "snet-app"]
+
+[[steps]]
+kind = "lab"
+title = "Add snet-pe"
+body = "snet-pe is the second slice, 10.10.2.0/24. The private endpoint will live here in Lesson 2.5. Create it now so the drawing and the VNet match."
+command = "az network vnet subnet create -g $RG --vnet-name vnet-learn -n snet-pe --address-prefixes 10.10.2.0/24"
+hint = "az network vnet subnet create snet-pe 10.10.2.0/24"
+check = "vnet_exists:rg-p2-network:vnet-learn"
+look_for = ["snet-pe"]
+
+[[steps]]
+kind = "lab"
+title = "NSG: SSH only from your IP"
+body = """
+$MYIP is your current public IP. /32 means that one address.
+
+The NSG is a rule list. After you create the allow-ssh rule, attach nsg-app to snet-app. Until it is attached, the subnet does not use those rules.
+"""
+command = "$MYIP = (Invoke-RestMethod https://api.ipify.org)\naz network nsg create -g $RG -n nsg-app\naz network nsg rule create -g $RG --nsg-name nsg-app -n allow-ssh-myip --priority 100 `\n  --source-address-prefixes \"$MYIP/32\" --destination-port-ranges 22 --protocol Tcp --access Allow\naz network vnet subnet update -g $RG --vnet-name vnet-learn -n snet-app --network-security-group nsg-app"
+hint = "Create nsg-app, allow SSH from $MYIP/32, attach the NSG to snet-app"
+check = "vnet_exists:rg-p2-network:vnet-learn"
+look_for = ["nsg-app", "allow-ssh-myip"]
+
+[[steps]]
+kind = "look"
+title = "Confirm the NSG"
+body = "snet-app shows nsg-app, and the allow rule source is your IP with /32."
+command = "az network vnet subnet show -g $RG --vnet-name vnet-learn -n snet-app --query networkSecurityGroup.id -o tsv\naz network nsg rule show -g $RG --nsg-name nsg-app -n allow-ssh-myip --query \"{source:sourceAddressPrefix, port:destinationPortRange, access:access}\" -o json"
+hint = "Show the subnet NSG id, then the allow-ssh-myip rule source"
+check = "self"
+look_for = ["nsg-app", "/32"]
+
+[[steps]]
+kind = "explain"
+title = "Default deny, one hole"
+body = "The NSG is a rule list on the subnet. SSH from anywhere else should fail. If your public IP changes later, SSH will fail until you update the rule."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "AKS nodes sit in subnets with NSGs too."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Network security groups"
+url = "https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview"

@@ -1,0 +1,69 @@
+id = "2.1"
+phase = 2
+title = "Draw a network before Azure draws it for you"
+roadmap_heading = "Lesson 2.1 - Draw a network before Azure draws it for you"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Sketch the Phase 2 network. Create nothing in Azure yet."
+body = """
+This lesson is a drawing, not a lab. You will not run az commands here.
+
+Phase 2 later builds one private network, puts a VM in it, then hides storage behind a private door. Draw that picture now so the later commands have a place to land.
+
+What the words mean:
+- VNet: your private network in Azure. Name it vnet-learn. Address range 10.10.0.0/16, which is every address that starts with 10.10.
+- Subnet: a smaller slice of that VNet.
+- snet-app = 10.10.1.0/24. The test VM lives here. Its private IP will look like 10.10.1.x.
+- snet-pe = 10.10.2.0/24. The private endpoint for storage lives here. Its IP will look like 10.10.2.x.
+- NSG: a rule list on snet-app. SSH is allowed only from your public IP. Everything else from the internet is denied.
+
+Draw two paths to the same storage account:
+1. Laptop path, used today: laptop -> public blob hostname -> public IP -> storage.
+2. VM path, used after Lesson 2.5: VM in snet-app -> private DNS -> private endpoint in snet-pe (10.10.2.x) -> storage.
+
+You do not need to understand private DNS yet. Just leave a box for it on the VM path. Lessons 2.4 to 2.6 will make that box real.
+"""
+pass2_body = """
+Sketch the same network from memory: vnet-learn, snet-app, snet-pe, the NSG hole for your IP, the laptop public path, and the VM private path. Create nothing in Azure.
+"""
+pass3_body = """
+Draw vnet-learn with both subnets, the NSG, and both paths to storage. No commands. No Azure resources.
+"""
+
+[[steps]]
+kind = "notes"
+title = "Draw it"
+body = """
+On paper or in the box below, draw:
+
+[Your laptop] --> public blob hostname --> [Storage account]
+
+[vnet-learn 10.10.0.0/16]
+  [snet-app 10.10.1.0/24]
+    [vm-test]
+    NSG: SSH only from my IP
+  [snet-pe 10.10.2.0/24]
+    [private endpoint] --> [same Storage account]
+    [private DNS]: blob hostname = 10.10.2.x
+
+Then write one sentence: the laptop and the VM will later ask for the same blob hostname and get different IPs.
+"""
+
+[[steps]]
+kind = "explain"
+title = "Why draw first"
+body = "Lesson 2.2 creates the VNet, the two subnets, and the NSG. Lesson 2.3 puts vm-test in snet-app. Lessons 2.4 to 2.6 add storage, the private endpoint, and the DNS split. If the drawing is clear, those commands are just building the boxes you already named."
+stack = "AKS pods later reach Blob and MySQL through a private path like the VM path, not through your laptop path."
+depth = "Public DNS and private DNS can answer the same hostname with two different IPs. That is the whole point of this phase."
+
+[[steps]]
+kind = "read"
+title = "Read after you have drawn it"
+
+[[steps.links]]
+label = "What is Azure Virtual Network"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-networks-overview"

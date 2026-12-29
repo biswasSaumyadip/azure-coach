@@ -1,0 +1,36 @@
+id = "3.3"
+phase = 3
+title = "Issue a short-lived SAS with your identity, not the account key"
+roadmap_heading = "Lesson 3.3 - Issue a short-lived SAS with your identity, not the account key"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Download hello.txt with a 30-minute user delegation SAS"
+pass2_body = "Download hello.txt with a 30-minute user delegation SAS. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Download hello.txt with a 30-minute user delegation SAS. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Generate SAS and download"
+command = "$EXPIRY = (Get-Date).ToUniversalTime().AddMinutes(30).ToString(\"yyyy-MM-ddTHH:mmZ\")\n$SAS = (az storage blob generate-sas --account-name $ST -c documents -n hello.txt `\n  --permissions r --expiry $EXPIRY `\n  --auth-mode login --as-user --full-uri -o tsv).Trim()\nInvoke-WebRequest -Uri $SAS -OutFile hello-from-sas.txt\nGet-Content hello-from-sas.txt"
+hint = "Expiry 30 minutes UTC, generate-sas --auth-mode login --as-user --full-uri, Invoke-WebRequest"
+check = "self"
+look_for = ["hello-from-sas.txt contains hello"]
+
+[[steps]]
+kind = "explain"
+title = "Short-lived, user-delegated"
+body = "--as-user means the SAS is signed with your identity, not the account key. When it expires, the URL dies."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "A download link for a document can be a SAS. The service still never stores the account key."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "User delegation SAS with the CLI"
+url = "https://learn.microsoft.com/azure/storage/blobs/storage-blob-user-delegation-sas-create-cli"

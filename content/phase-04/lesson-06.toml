@@ -1,0 +1,42 @@
+id = "4.6"
+phase = 4
+title = "Weekend: order-service with Flyway & Tear Down"
+roadmap_heading = "Lesson 4.6 - Weekend: order-service with Flyway & Tear Down"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Run order-service against ordersdb with Flyway, then delete rg-p4-mysql"
+body = "Password JDBC URL first. If 4.5 worked, passwordless with spring-cloud-azure-starter-jdbc-mysql. Compare Hikari maximum-pool-size with max_connections."
+pass2_body = "Password JDBC URL first. If 4.5 worked, passwordless with spring-cloud-azure-starter-jdbc-mysql. Compare Hikari maximum-pool-size with max_connections. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Run order-service against ordersdb with Flyway, then delete rg-p4-mysql. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "JDBC URL"
+command = "spring.datasource.url=jdbc:mysql://<server>.mysql.database.azure.com:3306/ordersdb?sslMode=REQUIRED"
+hint = "sslMode=REQUIRED on the Azure MySQL host"
+check = "self"
+look_for = ["sslMode=REQUIRED"]
+
+[[steps]]
+kind = "teardown"
+title = "Delete rg-p4-mysql"
+body = "Use a local MySQL Docker container for Phase 5."
+command = "az group delete -n rg-p4-mysql --yes --no-wait"
+hint = "az group delete -n rg-p4-mysql --yes --no-wait"
+check = "group_missing:rg-p4-mysql"
+look_for = ["rg-p4-mysql gone"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "sslMode=REQUIRED matches the TLS lab. Hikari pool size times replicas must stay under max_connections."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "notes"
+title = "Phase 4 in your words"
+body = "Why must public vs private be decided at creation? How does replica count times Hikari pool size relate to max_connections?"

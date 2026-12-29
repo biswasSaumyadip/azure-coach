@@ -1,0 +1,27 @@
+id = "0.7"
+phase = 0
+title = "Write the hierarchy in your own words"
+roadmap_heading = "Lesson 0.7 - Write the hierarchy in your own words"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Write five sentences from what you already did"
+body = "No new Azure resources. Use what you saw in Lessons 0.1 to 0.6."
+pass2_body = "No new Azure resources. Use what you saw in Lessons 0.1 to 0.6. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Explain the hierarchy, centralindia, ARM, CanNotDelete, and where credit lives, without looking at earlier screens."
+
+[[steps]]
+kind = "notes"
+title = "Your words"
+body = "Write one sentence each: tenant vs subscription vs resource group vs resource; why centralindia is required for resources; what ARM is; what a CanNotDelete lock does; where you look when the credit drops."
+check = "self"
+
+[[steps]]
+kind = "explain"
+title = "Phase 0 done when"
+body = "You can explain the hierarchy, list and filter with az and --query, know where credit lives, and rg-p0-basics is deleted. Skip management groups and Policy authoring if you are short on time."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "Every later phase assumes this hierarchy."

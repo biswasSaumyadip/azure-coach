@@ -1,0 +1,94 @@
+id = "6.4"
+phase = 6
+title = "Workload Identity: the pod gets a token with no secret"
+roadmap_heading = "Lesson 6.4 - Workload Identity: the pod gets a token with no secret"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Federate id-document-service to the pod ServiceAccount and upload with no stored secret"
+body = """
+Workload Identity is managed identity for a pod. The pod asks AKS for a token. Entra trusts three facts:
+- issuer: this cluster's OIDC URL
+- subject: system:serviceaccount:apps:document-service
+- audience: api://AzureADTokenExchange
+
+No client secret goes in YAML.
+
+Phase 6 needs its own storage account and Key Vault in rg-p6-aks. Recreate those first, then wire the identity.
+"""
+pass2_body = "Recreate Key Vault and storage in rg-p6-aks with db-password and documents. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Federate id-document-service to the pod ServiceAccount and upload with no stored secret. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Recreate storage and the documents container"
+body = "Same pattern as Phase 3: create the account, save $ST_ID, grant yourself the blob data role, create container documents."
+command = "$ME = (az ad signed-in-user show --query id -o tsv).Trim()\n$ST = \"stlazarop6$(Get-Random -Maximum 99999)\"\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --allow-blob-public-access false --min-tls-version TLS1_2 --tags owner=lazaro phase=6\n$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID\naz storage container create --account-name $ST -n documents --auth-mode login"
+hint = "Create Phase 6 storage, grant blob data role, create documents"
+check = "storage_in_group:rg-p6-aks"
+look_for = ["documents container"]
+
+[[steps]]
+kind = "lab"
+title = "Recreate Key Vault and db-password"
+body = "RBAC vault, Secrets Officer for you, then set db-password. The pod identity will later get Secrets User, not Officer."
+command = "$KV = \"kv-lazaro-p6-$(Get-Random -Maximum 99999)\"\naz keyvault create -n $KV -g $RG -l $LOCATION --enable-rbac-authorization true\n$KV_ID = (az keyvault show -n $KV --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"Key Vault Secrets Officer\" --scope $KV_ID\naz keyvault secret set --vault-name $KV -n db-password --value \"Phase6Password!1\""
+hint = "Create the vault, grant Secrets Officer, set db-password"
+check = "keyvault_in_group:rg-p6-aks"
+look_for = ["db-password"]
+
+[[steps]]
+kind = "lab"
+title = "Read the cluster issuer and create the identity"
+body = "$AKS_OIDC is the issuer URL. $CLIENT_ID is what the ServiceAccount annotation needs. $PRINCIPAL_ID is what RBAC needs."
+command = "$AKS_OIDC = (az aks show -g $RG -n aks-learn --query oidcIssuerProfile.issuerUrl -o tsv).Trim()\n$TENANT_ID = (az account show --query tenantId -o tsv).Trim()\n\naz identity create -g $RG -n id-document-service\n$CLIENT_ID = (az identity show -g $RG -n id-document-service --query clientId -o tsv).Trim()\n$PRINCIPAL_ID = (az identity show -g $RG -n id-document-service --query principalId -o tsv).Trim()"
+hint = "Save OIDC issuer, tenant, then create id-document-service and save clientId and principalId"
+check = "identity_exists:rg-p6-aks:id-document-service"
+look_for = ["id-document-service", "clientId"]
+
+[[steps]]
+kind = "lab"
+title = "Federate the identity to the ServiceAccount"
+body = "The subject must match namespace apps and ServiceAccount document-service. A typo here is the usual failure."
+command = "az identity federated-credential create -g $RG --identity-name id-document-service `\n  --name fc-document-service --issuer $AKS_OIDC `\n  --subject system:serviceaccount:apps:document-service `\n  --audience api://AzureADTokenExchange"
+hint = "federated-credential create with issuer $AKS_OIDC and subject system:serviceaccount:apps:document-service"
+check = "identity_exists:rg-p6-aks:id-document-service"
+look_for = ["fc-document-service"]
+
+[[steps]]
+kind = "lab"
+title = "Grant the pod identity data-plane roles"
+body = "The identity can read the secret and write blobs. It cannot manage the vault or the storage account."
+command = "az role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal `\n  --role \"Key Vault Secrets User\" --scope $KV_ID\naz role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal `\n  --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+hint = "Key Vault Secrets User on $KV_ID and Storage Blob Data Contributor on $ST_ID"
+check = "self"
+look_for = ["both role assignments"]
+
+[[steps]]
+kind = "lab"
+title = "ServiceAccount and pod labels"
+body = "Replace CLIENT_ID. Apply the ServiceAccount. On the document-service Deployment pod template set label azure.workload.identity/use: \"true\" and serviceAccountName: document-service. Upload a file through the gateway."
+command = "apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: document-service\n  namespace: apps\n  annotations:\n    azure.workload.identity/client-id: \"<CLIENT_ID>\"\n"
+hint = "Annotate the ServiceAccount, label the pod template, set serviceAccountName"
+check = "self"
+look_for = ["azure.workload.identity/use", "document-service"]
+
+[[steps]]
+kind = "break"
+title = "Wrong subject fails"
+body = "List the federated credential. The subject must be system:serviceaccount:apps:document-service. If it does not match namespace and ServiceAccount, the pod cannot get a token."
+command = "az identity federated-credential list -g $RG --identity-name id-document-service -o table\nkubectl get sa document-service -n apps -o yaml\nkubectl get pods -n apps -l app=document-service"
+hint = "List the federated credential subject, then the ServiceAccount and pods"
+check = "self"
+question = "What three pieces make the federated credential chain: issuer, subject, audience?"
+look_for = ["system:serviceaccount:apps:document-service"]
+
+[[steps]]
+kind = "explain"
+title = "Same idea as the Phase 1 VM"
+body = "The pod asks for a token. Entra trusts the AKS OIDC issuer plus the ServiceAccount subject. No client secret in YAML."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "document-service code stays the same DefaultAzureCredential path."

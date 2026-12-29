@@ -1,0 +1,56 @@
+id = "0.5"
+phase = 0
+title = "Lock the group, then try to delete it"
+roadmap_heading = "Lesson 0.5 - Lock the group, then try to delete it"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Make delete fail, then tear the lab down"
+body = "Put a CanNotDelete lock on the group, try to delete the group, read the failure, remove the lock, then delete the group yourself."
+pass2_body = "Put a CanNotDelete lock on the group, try to delete the group, read the failure, remove the lock, then delete the group yourself. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Lock rg-p0-basics, prove delete fails, remove the lock, delete the group."
+
+[[steps]]
+kind = "lab"
+title = "Create the lock"
+command = "az lock create -n no-delete -g $RG --lock-type CanNotDelete\naz lock list -g $RG -o table"
+hint = "az lock create --lock-type CanNotDelete, then az lock list"
+check = "lock_exists:rg-p0-basics:no-delete"
+look_for = ["no-delete", "CanNotDelete"]
+
+[[steps]]
+kind = "break"
+title = "Delete must fail"
+command = "az group delete -n $RG --yes"
+hint = "az group delete -n $RG --yes"
+check = "group_exists:rg-p0-basics"
+fail_hint = "If the group disappeared, the lock was not in place. Recreate the group only if you still need this lesson."
+question = "What did the lock stop, and what did it not stop?"
+look_for = ["ScopeLocked or a lock error", "rg-p0-basics still exists"]
+
+[[steps]]
+kind = "teardown"
+title = "Remove the lock and delete the group"
+body = "You run these commands. The app will not delete Azure resources for you."
+command = "az lock delete -n no-delete -g $RG\naz group delete -n $RG --yes --no-wait\naz group list --query \"[?name=='rg-p0-basics'].name\" -o tsv"
+hint = "az lock delete, then az group delete --yes --no-wait"
+check = "group_missing:rg-p0-basics"
+look_for = ["rg-p0-basics gone from the list"]
+
+[[steps]]
+kind = "explain"
+title = "CanNotDelete is a safety rail"
+body = "The lock blocked delete. After you removed it, delete worked. Storage in that group went away with the group."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "Production groups often carry locks so a pipeline mistake cannot wipe Key Vault."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Lock resources"
+url = "https://learn.microsoft.com/azure/azure-resource-manager/management/lock-resources"

@@ -1,0 +1,26 @@
+id = "7.3"
+phase = 7
+title = "Service connections with no stored client secret"
+roadmap_heading = "Lesson 7.3 - Service connections with no stored client secret"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create azure-learn with workload identity federation, acr-connection, and order-service-kv"
+pass2_body = "Create azure-learn with workload identity federation, acr-connection, and order-service-kv. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create azure-learn with workload identity federation, acr-connection, and order-service-kv. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Project settings > Service connections"
+body = "1. Azure Resource Manager connection azure-learn with workload identity federation.\n2. Grant that identity Azure Kubernetes Service Cluster User Role, and RBAC Cluster Admin if Entra RBAC is enabled, on aks-learn.\n3. Docker Registry connection acr-connection to your ACR.\n4. Variable group order-service-kv linked to Key Vault."
+check = "self"
+look_for = ["workload identity federation", "no client secret"]
+
+[[steps]]
+kind = "explain"
+title = "No client secret in the connection"
+body = "Federation is the pipeline version of Workload Identity. The pipeline gets a token. YAML does not hold a password."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

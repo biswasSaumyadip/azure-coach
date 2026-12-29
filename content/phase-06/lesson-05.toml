@@ -1,0 +1,50 @@
+id = "6.5"
+phase = 6
+title = "The other secret path: Key Vault CSI driver"
+roadmap_heading = "Lesson 6.5 - The other secret path: Key Vault CSI driver"
+must_do = false
+optional = true
+xp = 30
+
+[[steps]]
+kind = "mission"
+title = "Optional: mount db-password with the CSI driver"
+body = """
+Skip if your company uses only the Spring starter and you are short on time.
+
+Two secret paths:
+- Lesson 6.4: Java asks Entra for a token and reads Key Vault itself
+- This lesson: the CSI driver mounts the secret into the pod and can sync a Kubernetes Secret named order-db
+
+Create a second identity for order-service, grant Key Vault Secrets User, federate its ServiceAccount, apply SecretProviderClass kv-order-secrets, mount secrets-store.csi.k8s.io, use synced Secret order-db as SPRING_DATASOURCE_PASSWORD.
+"""
+pass2_body = "Skip if your company uses only the Spring starter and you are short on time. Create a second identity for order-service, grant Key Vault Secrets User, federate its ServiceAccount, apply SecretProviderClass kv-order-secrets, mount secrets-store.csi.k8s.io, use synced Secret order-db as SPRING_DATASOURCE_PASSWORD. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Optional: mount db-password with the CSI driver. Write the commands from memory."
+
+[[steps]]
+kind = "explain"
+title = "Read the SecretProviderClass"
+body = """
+Replace CLIENT_ID, vault name, and tenant.
+
+parameters.clientID: the managed identity the CSI driver uses.
+objects: which vault secret to fetch, here db-password.
+secretObjects: copy that value into Kubernetes Secret order-db, key password.
+
+The CSI volume mount needs the OIDC issuer, federated credential, and clientID. The azure.workload.identity/use label is required only if Java also requests Entra tokens via the Azure SDK.
+"""
+
+[[steps]]
+kind = "lab"
+title = "Save SecretProviderClass YAML"
+body = "Apply this, mount secrets-store.csi.k8s.io with secretProviderClass kv-order-secrets, and use the synced order-db Secret as SPRING_DATASOURCE_PASSWORD."
+command = "apiVersion: secrets-store.csi.x-k8s.io/v1\nkind: SecretProviderClass\nmetadata:\n  name: kv-order-secrets\n  namespace: apps\nspec:\n  provider: azure\n  parameters:\n    usePodIdentity: \"false\"\n    clientID: \"<CLIENT_ID of an identity with Key Vault Secrets User>\"\n    keyvaultName: \"<kv-name>\"\n    tenantId: \"<TENANT_ID>\"\n    objects: |\n      array:\n        - |\n          objectName: db-password\n          objectType: secret\n  secretObjects:\n    - secretName: order-db\n      type: Opaque\n      data:\n        - objectName: db-password\n          key: password\n"
+hint = "Apply SecretProviderClass, mount the CSI volume, use order-db as SPRING_DATASOURCE_PASSWORD"
+check = "self"
+look_for = ["db-password mount"]
+
+[[steps]]
+kind = "explain"
+title = "Two secret paths"
+body = "Spring starter reads Key Vault at runtime. CSI syncs a Kubernetes Secret. Ask your team which one they use."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

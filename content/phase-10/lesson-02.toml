@@ -1,0 +1,28 @@
+id = "10.2"
+phase = 10
+title = "Deploy the three services with least privilege"
+roadmap_heading = "Lesson 10.2 - Deploy the three services with least privilege"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Gateway public, services ClusterIP, least privilege roles, AKS outbound IP on MySQL firewall"
+body = "api-gateway is the only Gateway API target. order-service: MySQL + Flyway, Key Vault Secrets User. document-service: Blob, Storage Blob Data Contributor + Key Vault Secrets User."
+pass2_body = "api-gateway is the only Gateway API target. order-service: MySQL + Flyway, Key Vault Secrets User. document-service: Blob, Storage Blob Data Contributor + Key Vault Secrets User. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Gateway public, services ClusterIP, least privilege roles, AKS outbound IP on MySQL firewall. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "MySQL firewall for AKS outbound"
+command = "$OUTBOUND_IP_ID = (az aks show -g rg-capstone -n aks-capstone `\n  --query \"networkProfile.loadBalancerProfile.effectiveOutboundIPs[0].id\" -o tsv).Trim()\n$OUTBOUND_IP = (az network public-ip show --ids $OUTBOUND_IP_ID --query ipAddress -o tsv).Trim()\naz mysql flexible-server firewall-rule create -g rg-capstone -n <server> `\n  --rule-name aks-outbound --start-ip-address $OUTBOUND_IP --end-ip-address $OUTBOUND_IP"
+hint = "Read AKS outbound IP, add one MySQL firewall rule for that IP"
+check = "aks_exists:rg-capstone:aks-capstone"
+look_for = ["one firewall rule for the AKS outbound IP"]
+
+[[steps]]
+kind = "explain"
+title = "Least privilege"
+body = "Each identity gets only the roles that service needs. No shared Owner for the pods."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

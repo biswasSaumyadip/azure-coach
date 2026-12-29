@@ -1,0 +1,101 @@
+id = "6.3"
+phase = 6
+title = "Gateway API and Spring Cloud Gateway"
+roadmap_heading = "Lesson 6.3 - Gateway API and Spring Cloud Gateway"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Expose only api-gateway through Gateway API"
+body = """
+Two gateways, two jobs:
+- Gateway API is the Kubernetes public door. It gives one external IP and sends HTTP to api-gateway.
+- Spring Cloud Gateway is the Java app. It routes /api/orders to order-service and /api/documents to document-service.
+
+order-service and document-service stay ClusterIP. Only api-gateway is public.
+
+ingress-nginx and managed NGINX app routing are end of support. This lab uses Gateway API with Istio app routing. CLI 2.86.0+.
+"""
+pass2_body = "ingress-nginx and managed NGINX app routing are end of support. Enable Gateway API with Istio app routing. CLI 2.86.0+. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Expose only api-gateway through Gateway API. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Enable Gateway API"
+body = "This turns on the cluster add-on. Then list GatewayClass approuting-istio. That class name is what the Gateway YAML must use."
+command = "az aks update -g $RG -n aks-learn --enable-gateway-api --enable-app-routing-istio\nkubectl get gatewayclass approuting-istio"
+hint = "az aks update --enable-gateway-api --enable-app-routing-istio"
+check = "self"
+fail_hint = "CLI must be current. Remove old aks-preview if the flag is unknown."
+look_for = ["approuting-istio"]
+
+[[steps]]
+kind = "explain"
+title = "Spring Cloud Gateway routes by path"
+body = """
+Push order-service and document-service to ACR. Deploy both as ClusterIP in namespace apps.
+
+The YAML below is not Kubernetes. It is api-gateway application config:
+- Path /api/orders/** goes to http://order-service:8080
+- Path /api/documents/** goes to http://document-service:8080
+
+The browser never talks to those two services directly.
+"""
+
+[[steps]]
+kind = "lab"
+title = "Spring Cloud Gateway routes"
+body = "Put these routes in api-gateway. Only api-gateway is exposed. The two services stay ClusterIP."
+command = "spring:\n  cloud:\n    gateway:\n      server:\n        webflux:\n          routes:\n            - id: orders\n              uri: http://order-service:8080\n              predicates:\n                - Path=/api/orders/**\n            - id: documents\n              uri: http://document-service:8080\n              predicates:\n                - Path=/api/documents/**\n"
+hint = "Only api-gateway is exposed. The two services stay ClusterIP."
+check = "self"
+look_for = ["/api/orders", "/api/documents"]
+
+[[steps]]
+kind = "explain"
+title = "Gateway and HTTPRoute are two objects"
+body = """
+Gateway public-gateway: the public listener on port 80, class approuting-istio.
+HTTPRoute api-gateway-route: attach to that Gateway, match path /, send traffic to Service api-gateway port 8080.
+
+Save both objects in k8s/gateway.yaml. The --- line separates them.
+"""
+
+[[steps]]
+kind = "lab"
+title = "Save Gateway and HTTPRoute YAML"
+body = "Save as k8s/gateway.yaml."
+command = "apiVersion: gateway.networking.k8s.io/v1\nkind: Gateway\nmetadata:\n  name: public-gateway\n  namespace: apps\nspec:\n  gatewayClassName: approuting-istio\n  listeners:\n    - name: http\n      protocol: HTTP\n      port: 80\n---\napiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata:\n  name: api-gateway-route\n  namespace: apps\nspec:\n  parentRefs:\n    - name: public-gateway\n  rules:\n    - matches:\n        - path:\n            type: PathPrefix\n            value: /\n      backendRefs:\n        - name: api-gateway\n          port: 8080\n"
+hint = "Save Gateway and HTTPRoute as k8s/gateway.yaml"
+check = "self"
+look_for = ["public-gateway", "api-gateway"]
+
+[[steps]]
+kind = "lab"
+title = "Get the gateway IP"
+body = "Apply the file, then wait until public-gateway shows an ADDRESS. Call http://<gateway-ip>/api/orders."
+command = "kubectl apply -f k8s/gateway.yaml\nkubectl get gateway public-gateway -n apps"
+hint = "Apply Gateway and HTTPRoute, get the external IP, call /api/orders"
+check = "self"
+look_for = ["external IP"]
+
+[[steps]]
+kind = "explain"
+title = "Only the gateway is public"
+body = "order-service and document-service stay ClusterIP. Spring Cloud Gateway routes /api/orders and /api/documents."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "This is the client path in the big-picture diagram."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Application routing add-on"
+url = "https://learn.microsoft.com/azure/aks/app-routing"
+
+[[steps.links]]
+label = "Migrate from Ingress-Nginx to Gateway API"
+url = "https://learn.microsoft.com/azure/aks/app-routing-nginx-to-gateway-api-migration"

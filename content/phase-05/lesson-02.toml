@@ -1,0 +1,45 @@
+id = "5.2"
+phase = 5
+title = "Push that image to ACR"
+roadmap_heading = "Lesson 5.2 - Push that image to ACR"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create rg-shared-acr and push order-service:0.1.0"
+body = """
+ACR is Azure Container Registry. AKS will later pull the image from here.
+
+Keep this registry until the capstone. Basic is about $5/month. ACR Tasks may be disabled on a student subscription, so build on your PC and docker push.
+
+Write $ACR down. Phase 6 --attach-acr needs this exact name.
+"""
+pass2_body = "Keep this registry until the capstone. Basic is about $5/month. ACR Tasks may be disabled; build locally and push. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create rg-shared-acr and push order-service:0.1.0. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Create the shared group and the registry"
+body = "This group is shared on purpose. Do not put the registry in a phase group you will delete tonight."
+command = "$RG_SHARED = \"rg-shared-acr\"\n$LOCATION = \"centralindia\"\naz group create -n $RG_SHARED -l $LOCATION --tags owner=lazaro phase=shared\n$ACR = \"acrlazaro$(Get-Random -Maximum 99999)\"\naz acr create -n $ACR -g $RG_SHARED --sku Basic"
+hint = "Create rg-shared-acr, pick a unique $ACR name, az acr create --sku Basic"
+check = "acr_in_group:rg-shared-acr"
+look_for = ["$ACR name", "Basic"]
+
+[[steps]]
+kind = "lab"
+title = "Log in, tag, push, list tags"
+body = "The image name must start with $ACR.azurecr.io. That host is the login server. docker push sends the local image to ACR."
+command = "az acr login -n $ACR\n\ndocker build -t \"$ACR.azurecr.io/order-service:0.1.0\" ./order-service\ndocker push \"$ACR.azurecr.io/order-service:0.1.0\"\naz acr repository show-tags -n $ACR --repository order-service -o table"
+hint = "acr login, docker build with the login server tag, docker push, show-tags"
+check = "acr_in_group:rg-shared-acr"
+fail_hint = "ACR Tasks may be disabled. Build locally, then docker push."
+look_for = ["order-service tag 0.1.0"]
+
+[[steps]]
+kind = "explain"
+title = "Write $ACR down"
+body = "Phase 6 --attach-acr needs this name. Do not delete rg-shared-acr yet."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

@@ -1,0 +1,28 @@
+id = "6.2"
+phase = 6
+title = "Stop and start the cluster"
+roadmap_heading = "Lesson 6.2 - Stop and start the cluster"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Stop the cluster, confirm power state, start it again"
+pass2_body = "Stop the cluster, confirm power state, start it again. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Stop the cluster, confirm power state, start it again. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Stop and start"
+command = "az aks stop -g $RG -n aks-learn\naz aks show -g $RG -n aks-learn --query powerState.code -o tsv\naz aks start -g $RG -n aks-learn\nkubectl get nodes"
+hint = "az aks stop, show powerState, start, kubectl get nodes"
+check = "aks_exists:rg-p6-aks:aks-learn"
+fail_hint = "Wait until powerState is Stopped before you start it again."
+look_for = ["Stopped", "Running", "nodes Ready"]
+
+[[steps]]
+kind = "explain"
+title = "Stopped is how student credit survives the night"
+body = "A forgotten running node is the expensive leftover. Stop after every session."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

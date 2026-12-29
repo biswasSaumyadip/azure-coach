@@ -1,0 +1,41 @@
+id = "1.1"
+phase = 1
+title = "See who you are, and what Azure already granted you"
+roadmap_heading = "Lesson 1.1 - See who you are, and what Azure already granted you"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create the identity lab group and list your roles"
+body = "Create rg-p1-identity. Copy your user principal name from az ad signed-in-user show. Do not type your Gmail address."
+pass2_body = "Create rg-p1-identity. Copy your user principal name from az ad signed-in-user show. Do not type your Gmail address. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create rg-p1-identity, show the signed-in user, store the object id in $ME, list role assignments."
+
+[[steps]]
+kind = "lab"
+title = "Group, user, roles"
+command = "$RG = \"rg-p1-identity\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=1\n\naz ad signed-in-user show --query \"{name:displayName, upn:userPrincipalName, id:id}\" -o table\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz role assignment list --assignee $ME --all -o table"
+hint = "Create the group, show signed-in user, set $ME, list role assignments --all"
+check = "group_exists:rg-p1-identity"
+look_for = ["userPrincipalName", "GUID in $ME", "Owner or Contributor"]
+
+[[steps]]
+kind = "explain"
+title = "You already have a role somewhere"
+body = "The role assignment list is not empty because Azure for Students made you powerful in this tenant. Later you will see that Owner still does not automatically read blob data."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "document-service will not use your user account in AKS. It will use a managed identity."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "What is Microsoft Entra ID"
+url = "https://learn.microsoft.com/entra/fundamentals/what-is-entra"
+
+[[steps.links]]
+label = "Azure roles vs Microsoft Entra roles"
+url = "https://learn.microsoft.com/azure/role-based-access-control/rbac-and-directory-admin-roles"

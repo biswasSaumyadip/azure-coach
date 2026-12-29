@@ -1,0 +1,60 @@
+id = "5.3"
+phase = 5
+title = "Run the app on a local cluster"
+roadmap_heading = "Lesson 5.3 - Run the app on a local cluster"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Apply the Deployment and Service, port-forward, hit health"
+body = """
+This lesson is local Kubernetes, not Azure. You run the image from 5.1 on kind or another local cluster.
+
+Two objects:
+- Deployment: keeps one order-service pod running, with memory limits and health probes
+- Service: a stable name, order-service, that finds pods with label app=order-service
+
+The YAML looks long because it is two objects in one file. Read the walkthrough, then save the file.
+
+For kind: kind load docker-image order-service:0.1.0
+"""
+pass2_body = "Practice Kubernetes locally. For kind: kind load docker-image order-service:0.1.0. Save the YAML as k8s/order-service.yaml, then apply it. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Apply the Deployment and Service, port-forward, hit health. Write the commands from memory."
+
+[[steps]]
+kind = "explain"
+title = "Read the YAML in four pieces"
+body = """
+1. selector and labels: the Deployment owns pods labeled app=order-service.
+2. image order-service:0.1.0 and imagePullPolicy IfNotPresent: use the local image. Do not pull from a registry yet.
+3. resources: request 256Mi, limit 512Mi. The JVM must stay inside the limit. Lesson 5.4 will break this on purpose.
+4. probes: readiness hits /actuator/health/readiness. If that fails, the Service sends no traffic. liveness hits /actuator/health/liveness. If that fails, Kubernetes restarts the container.
+
+The Service has no public IP. port-forward is how your laptop reaches it.
+"""
+
+[[steps]]
+kind = "lab"
+title = "Save the Deployment and Service YAML"
+body = "Save this as k8s/order-service.yaml. The --- line separates the Deployment from the Service."
+command = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: order-service\nspec:\n  replicas: 1\n  selector:\n    matchLabels: { app: order-service }\n  template:\n    metadata:\n      labels: { app: order-service }\n    spec:\n      containers:\n        - name: order-service\n          image: order-service:0.1.0\n          imagePullPolicy: IfNotPresent\n          ports: [{ containerPort: 8080 }]\n          resources:\n            requests: { memory: \"256Mi\", cpu: \"100m\" }\n            limits: { memory: \"512Mi\", cpu: \"500m\" }\n          readinessProbe:\n            httpGet: { path: /actuator/health/readiness, port: 8080 }\n            periodSeconds: 5\n          livenessProbe:\n            httpGet: { path: /actuator/health/liveness, port: 8080 }\n            periodSeconds: 10\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: order-service\nspec:\n  selector: { app: order-service }\n  ports: [{ port: 8080, targetPort: 8080 }]\n"
+hint = "Save as k8s/order-service.yaml"
+check = "self"
+look_for = ["readinessProbe", "memory limit"]
+
+[[steps]]
+kind = "lab"
+title = "Apply and port-forward"
+body = "apply creates the objects. get pods,svc shows Running and the ClusterIP Service. port-forward holds the terminal open. In a second window, open http://localhost:8080/actuator/health."
+command = "kubectl apply -f k8s/order-service.yaml\nkubectl get pods,svc\nkubectl port-forward svc/order-service 8080:8080"
+hint = "kubectl apply, get pods,svc, port-forward"
+check = "self"
+look_for = ["pod Running", "health on localhost:8080"]
+
+[[steps]]
+kind = "explain"
+title = "Deployment, probes, Service"
+body = "Readiness decides if the Service sends traffic. Liveness decides if the container is restarted. Requests and limits are how the scheduler and OOM killer see the JVM."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

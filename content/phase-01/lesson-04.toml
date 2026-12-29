@@ -1,0 +1,37 @@
+id = "1.4"
+phase = 1
+title = "Create a managed identity: an identity with no password"
+roadmap_heading = "Lesson 1.4 - Create a managed identity: an identity with no password"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create id-orders and grant it the blob role"
+body = "A managed identity has no password. Azure holds the credential. Give it Storage Blob Data Contributor on $ST_ID."
+pass2_body = "A managed identity has no password. Azure holds the credential. Give it Storage Blob Data Contributor on $ST_ID. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create user-assigned identity id-orders, grant Storage Blob Data Contributor on the storage account."
+
+[[steps]]
+kind = "lab"
+title = "Create identity and assign role"
+command = "az identity create -n id-orders -g $RG\naz identity show -n id-orders -g $RG -o json\n$PRINCIPAL_ID = (az identity show -n id-orders -g $RG --query principalId -o tsv).Trim()\n$CLIENT_ID = (az identity show -n id-orders -g $RG --query clientId -o tsv).Trim()\n\naz role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal `\n  --role \"Storage Blob Data Contributor\" --scope $ST_ID\naz role assignment list --scope $ST_ID -o table"
+hint = "az identity create, save principalId and clientId, role assignment with ServicePrincipal"
+check = "identity_exists:rg-p1-identity:id-orders"
+look_for = ["principalId", "clientId", "role assignment on $ST_ID"]
+
+[[steps]]
+kind = "explain"
+title = "No password in YAML"
+body = "principalId is who RBAC sees. clientId is what the VM or pod asks for. There is still no secret to leak."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "Workload Identity in Phase 6 is this idea on AKS."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "What are managed identities"
+url = "https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview"

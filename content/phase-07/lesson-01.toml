@@ -1,0 +1,27 @@
+id = "7.1"
+phase = 7
+title = "Boards: turn the capstone into work items"
+roadmap_heading = "Lesson 7.1 - Boards: turn the capstone into work items"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create a DevOps project and the Order platform epic"
+body = "Create a free organization at dev.azure.com. Epic: Order platform. Features: order-service, document-service, api-gateway, CI/CD. Stories in a one-week sprint. Mention #<id> in a commit."
+pass2_body = "Create a free organization at dev.azure.com. Epic: Order platform. Features: order-service, document-service, api-gateway, CI/CD. Stories in a one-week sprint. Mention #<id> in a commit. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create a DevOps project and the Order platform epic. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Boards in the browser"
+body = "The portal is the lab here. Create the work items, then make one commit that mentions a story id."
+check = "self"
+look_for = ["Order platform epic", "work items"]
+
+[[steps]]
+kind = "explain"
+title = "Work items are the plan"
+body = "Later, branch policy can require a linked work item. That is why the commit mentions #<id>."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

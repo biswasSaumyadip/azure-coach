@@ -1,0 +1,46 @@
+id = "10.4"
+phase = 10
+title = "Tear down. Do not skip this."
+roadmap_heading = "Lesson 10.4 - Tear down. Do not skip this."
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "teardown"
+title = "Delete the four lab groups"
+body = "You run every delete. --no-wait starts the delete and returns. The groups can take several minutes to disappear."
+command = "az group delete -n rg-capstone --yes --no-wait\naz group delete -n rg-shared-acr --yes --no-wait\naz group delete -n rg-p6-aks --yes --no-wait\naz group delete -n rg-p4-mysql --yes --no-wait"
+hint = "Delete rg-capstone, rg-shared-acr, rg-p6-aks, and rg-p4-mysql"
+check = "groups_missing:rg-capstone,rg-shared-acr,rg-p6-aks,rg-p4-mysql"
+fail_hint = "Delete the groups yourself. Wait until they disappear before the next check."
+look_for = ["delete accepted for all four groups"]
+
+[[steps]]
+kind = "look"
+title = "List leftovers"
+body = "After the deletes finish, list groups and resources. Also remove DevOps service connections that point at deleted resources and leftover federated identities."
+command = "az group list -o table\naz resource list -o table"
+hint = "az group list and az resource list"
+check = "groups_missing:rg-capstone,rg-shared-acr,rg-p6-aks,rg-p4-mysql"
+look_for = ["no lab groups left"]
+
+[[steps]]
+kind = "lab"
+title = "List deleted vaults and purge if needed"
+body = "Soft-deleted vaults still hold the name. Purge only if you need that vault name again. Replace <vault-name>."
+command = "az keyvault list-deleted -o table\naz keyvault purge -n <vault-name>"
+hint = "list-deleted, then purge a vault only if you need the name again"
+check = "self"
+look_for = ["deleted vaults listed"]
+
+[[steps]]
+kind = "notes"
+title = "Capstone in your words"
+body = "infra/create.ps1 builds from empty. A merged PR reaches dev and prod after approval. Everything is deleted and credit has stopped dropping."
+
+[[steps]]
+kind = "explain"
+title = "Pass complete when the subscription is quiet"
+body = "If leftover groups remain, the lab is not done. Then start Pass 2 when you want less help and deeper questions."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

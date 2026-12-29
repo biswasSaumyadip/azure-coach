@@ -1,0 +1,84 @@
+id = "1.5"
+phase = 1
+title = "Put the identity on a VM and fetch a token with no password"
+roadmap_heading = "Lesson 1.5 - Put the identity on a VM and fetch a token with no password"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "SSH to a VM and list blobs with a metadata token"
+body = """
+The VM will use id-orders. No storage key and no password go on the VM.
+
+Two shells:
+- PowerShell on your laptop: pick a SKU, create the VM, SSH
+- bash on the VM: ask 169.254.169.254 for a token, then list blobs with that token
+
+That metadata address is IMDS. Only the VM can reach it.
+"""
+pass2_body = "Pick an available SKU. Create vm-id with id-orders. On the VM, get a token from 169.254.169.254 and list the demo container. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Attach id-orders to a VM, fetch a storage token from IMDS, list blobs with that token."
+
+[[steps]]
+kind = "lab"
+title = "Find an available SKU"
+body = "Do not hardcode Standard_B1s. Student accounts often hit SkuNotAvailable. This helper is one PowerShell pipeline. Run it as a block, then pick an x64 size with no Location restriction."
+command = "(az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json) |\n  Where-Object {\n    $_.name -match '^Standard_(B[12]|D2)' -and\n    -not ($_.restrictions | Where-Object { $_.type -eq 'Location' }) -and\n    ($_.capabilities | Where-Object name -eq 'CpuArchitectureType').value -eq 'x64'\n  } |\n  Select-Object name,\n    @{N='vCPU';E={($_.capabilities | Where-Object name -eq 'vCPUs').value}},\n    @{N='RAM_GB';E={($_.capabilities | Where-Object name -eq 'MemoryGB').value}},\n    @{N='BlockedZones';E={($_.restrictions.restrictionInfo.zones) -join ','}} |\n  Sort-Object {[int]$_.vCPU}, {[double]$_.RAM_GB} |\n  Format-Table -AutoSize"
+hint = "Run the SKU helper from the roadmap Tools section"
+check = "self"
+look_for = ["an x64 size with no Location restriction"]
+
+[[steps]]
+kind = "lab"
+title = "Create the VM with the identity"
+body = "Replace the SKU placeholder. --assign-identity id-orders attaches the identity you created in 1.4."
+command = "$SKU = \"<cheapest-sku-from-table>\"\naz vm create -g $RG -n vm-id --image Ubuntu2404 --size $SKU `\n  --assign-identity id-orders `\n  --admin-username azureuser --generate-ssh-keys `\n  --public-ip-sku Standard"
+hint = "az vm create with --assign-identity id-orders"
+check = "vm_exists:rg-p1-identity:vm-id"
+fail_hint = "SkuNotAvailable: pick another size from the helper."
+look_for = ["vm-id"]
+
+[[steps]]
+kind = "lab"
+title = "SSH to the VM"
+body = "Save the public IP in $VMIP, then SSH. After this prompt you are on the VM, in bash."
+command = "$VMIP = (az vm show -d -g $RG -n vm-id --query publicIps -o tsv).Trim()\nssh azureuser@$VMIP"
+hint = "Save $VMIP, then ssh azureuser@$VMIP"
+check = "vm_exists:rg-p1-identity:vm-id"
+fail_hint = "If SSH times out, your public IP may have changed. Recreate or fix the NSG in later phases."
+look_for = ["public IP", "SSH login"]
+
+[[steps]]
+kind = "lab"
+title = "On the VM: fetch a token from IMDS"
+body = "These commands run on the VM in bash. Paste the client id from your PowerShell window. The JSON includes access_token."
+command = "CLIENT_ID=\"<paste the client id from your PowerShell window>\"\ncurl -s -H Metadata:true \\\n  \"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F&client_id=${CLIENT_ID}\""
+hint = "IMDS token URL with Metadata:true and client_id"
+check = "self"
+look_for = ["access_token"]
+
+[[steps]]
+kind = "lab"
+title = "On the VM: list blobs with that token"
+body = "Still on the VM. Paste the access_token and your storage account name. A 200 and hello.txt means the identity worked. Then type exit to return to PowerShell."
+command = "TOKEN=\"<paste access_token>\"\nACCOUNT=\"<paste your storage account name>\"\ncurl -sS -i -H \"Authorization: Bearer ${TOKEN}\" -H \"x-ms-version: 2020-10-02\" \\\n  \"https://${ACCOUNT}.blob.core.windows.net/demo?restype=container&comp=list\""
+hint = "curl blob list with Bearer token and restype=container"
+check = "self"
+look_for = ["HTTP/1.1 200 OK", "hello.txt"]
+
+[[steps]]
+kind = "explain"
+title = "The VM asked Azure for a token"
+body = "No password was stored on the VM. IMDS at 169.254.169.254 issued a token for id-orders. That is the same shape as Workload Identity later."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "DefaultAzureCredential on your laptop uses az login. In Azure it uses managed identity. Same Java code."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Credential chains in the Azure Identity library for Java"
+url = "https://learn.microsoft.com/azure/developer/java/sdk/authentication/credential-chains"

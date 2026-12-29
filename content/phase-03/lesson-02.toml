@@ -1,0 +1,44 @@
+id = "3.2"
+phase = 3
+title = "Delete a blob, then recover it"
+roadmap_heading = "Lesson 3.2 - Delete a blob, then recover it"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Turn on retention, delete hello.txt, find the deleted entry, upload again"
+pass2_body = "Turn on retention, delete hello.txt, find the deleted entry, upload again. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Turn on retention, delete hello.txt, find the deleted entry, upload again. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Retention, delete, list deleted"
+command = "az storage account blob-service-properties update --account-name $ST -g $RG `\n  --enable-delete-retention true --delete-retention-days 7 --enable-versioning true\n\naz storage blob delete --account-name $ST -c documents -n hello.txt --auth-mode login\naz storage blob list --account-name $ST -c documents --auth-mode login --include d -o table"
+hint = "Enable delete retention and versioning, delete the blob, list with --include d"
+check = "self"
+look_for = ["deleted hello.txt with --include d"]
+
+[[steps]]
+kind = "break"
+title = "The blob is gone from the live list"
+body = "The first list should hide hello.txt. The second list should show the deleted entry. Then upload hello.txt again."
+command = "az storage blob list --account-name $ST -c documents --auth-mode login -o table\naz storage blob list --account-name $ST -c documents --auth-mode login --include d -o table\naz storage blob upload --account-name $ST -c documents -n hello.txt -f hello.txt --auth-mode login\n"
+check = "self"
+question = "What would happen to a mistaken delete if retention were off?"
+look_for = ["live list hides hello.txt", "deleted list shows it"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "Delete retention keeps the blob after a mistaken delete. Versioning keeps older copies. Both cost a little storage."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Authorize blob access with Entra ID"
+url = "https://learn.microsoft.com/azure/storage/blobs/authorize-access-azure-active-directory"

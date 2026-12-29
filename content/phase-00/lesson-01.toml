@@ -1,0 +1,59 @@
+id = "0.1"
+phase = 0
+title = "Log in and see where you are"
+roadmap_heading = "Lesson 0.1 - Log in and see where you are"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Get into the student account"
+body = "Open PowerShell. Log in. Find tenant, subscription, and user in the live JSON. Do not start by reading a long page."
+pass2_body = "Open PowerShell. Log in. Find tenant, subscription, and user in the live JSON. Do not start by reading a long page. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Log in with Azure CLI and identify tenant, subscription, and user from the live output."
+
+[[steps]]
+kind = "lab"
+title = "Log in and print the account"
+body = "Azure opens a browser. Pick the student account. Then look at the JSON."
+command = "az login\naz account show -o json"
+hint = "az login, then az account show -o json"
+check = "logged_in"
+fail_hint = "Install Azure CLI if az is missing. Pick the Azure for Students account in the browser."
+look_for = ["user.name", "tenantId", "id", "name"]
+
+[[steps]]
+kind = "lab"
+title = "Print it as a table, then query names"
+body = "Same account, two more views. --query is how you stop drowning in JSON."
+command = "az account show -o table\naz account show --query \"{subscription:name, tenant:tenantId, user:user.name}\" -o table"
+hint = "az account show -o table, then the --query form from the roadmap"
+check = "logged_in"
+look_for = ["subscription", "tenant", "user"]
+
+[[steps]]
+kind = "explain"
+title = "Login stored tokens on your PC"
+body = "az login did not open Azure. It stored tokens on your PC. Every later az command sends those tokens to Azure Resource Manager. The portal does the same thing with clicks."
+depth = "ARM is the control plane. The CLI, the portal, and later your pipeline all talk to ARM."
+stack = "Spring Boot will later use DefaultAzureCredential the same way: a token, not a portal click."
+
+[[steps]]
+kind = "check"
+title = "Point at the four fields"
+body = "Without guessing, point at tenant, subscription, and user in the output."
+check = "logged_in"
+
+[[steps]]
+kind = "read"
+title = "Read after you have seen it"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Get started with Azure CLI"
+url = "https://learn.microsoft.com/cli/azure/get-started-with-azure-cli"
+
+[[steps.links]]
+label = "Query CLI output with JMESPath"
+url = "https://learn.microsoft.com/cli/azure/query-azure-cli"

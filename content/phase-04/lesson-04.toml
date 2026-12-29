@@ -1,0 +1,45 @@
+id = "4.4"
+phase = 4
+title = "Restore to a point in time, into a new server"
+roadmap_heading = "Lesson 4.4 - Restore to a point in time, into a new server"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Insert id=2, restore to a time before that row, then delete the restored server"
+pass2_body = "Insert id=2, restore to a time before that row, then delete the restored server. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Insert id=2, restore to a time before that row, then delete the restored server. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Insert id=2, then restore"
+body = "Insert the second row, wait a few minutes, then restore to a time before that row."
+command = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED -e \"INSERT INTO ordersdb.ping VALUES (2); SELECT * FROM ordersdb.ping;\"\n\naz mysql flexible-server backup list -g $RG -n $SERVER -o table\n$RESTORE_TIME = (Get-Date).ToUniversalTime().AddMinutes(-10).ToString(\"yyyy-MM-ddTHH:mm:ssZ\")\naz mysql flexible-server restore -g $RG -n \"$SERVER-restored\" --source-server $SERVER `\n  --restore-time $RESTORE_TIME"
+hint = "INSERT id=2, wait, backup list, restore-time 10 minutes ago UTC, restore to $SERVER-restored"
+check = "self"
+look_for = ["restored server name"]
+
+[[steps]]
+kind = "lab"
+title = "Verify and delete the restored server"
+body = "Add a firewall rule for your IP on the restored server, verify ping, then delete the restored server immediately."
+command = "$MYIP = (Invoke-RestMethod https://api.ipify.org)\naz mysql flexible-server firewall-rule create -g $RG -n \"$SERVER-restored\" --rule-name myip --start-ip-address $MYIP --end-ip-address $MYIP\nmysql -h <server>-restored.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED -e \"SELECT * FROM ordersdb.ping;\"\naz mysql flexible-server delete -g $RG -n \"$SERVER-restored\" --yes"
+hint = "Firewall your IP on the restored server, SELECT ping, then delete the restored server"
+check = "self"
+look_for = ["id=2 missing on the restored copy"]
+
+[[steps]]
+kind = "explain"
+title = "Restore creates a new server"
+body = "Point-in-time restore does not rewind the original in place. You get a second server. Delete it or you pay twice."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Backup and restore"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/concepts-backup-restore"

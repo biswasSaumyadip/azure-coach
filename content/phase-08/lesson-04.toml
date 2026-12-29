@@ -1,0 +1,41 @@
+id = "8.4"
+phase = 8
+title = "Make an alert fire, then turn the expensive parts down"
+roadmap_heading = "Lesson 8.4 - Make an alert fire, then turn the expensive parts down"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Email action group, CPU alert, then disable AKS logs and stop the cluster"
+pass2_body = "Email action group, CPU alert, then disable AKS logs and stop the cluster. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Email action group, CPU alert, then disable AKS logs and stop the cluster. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Alert"
+command = "az monitor action-group create -g $RG -n ag-me --short-name me `\n  --action email lazaro \"you@example.com\"\n\n$AKS_ID = (az aks show -g $RG -n aks-learn --query id -o tsv).Trim()\naz monitor metrics alert create -g $RG -n aks-node-cpu-high --scopes $AKS_ID `\n  --condition \"avg node_cpu_usage_percentage > 80\" --window-size 5m --evaluation-frequency 1m `\n  --action ag-me"
+hint = "Replace the email. Create action group and metrics alert on the AKS id"
+check = "self"
+look_for = ["action group", "CPU alert"]
+
+[[steps]]
+kind = "teardown"
+title = "Turn logs down and stop"
+command = "az aks update -g $RG -n aks-learn --disable-azure-monitor-logs\naz aks stop -g $RG -n aks-learn"
+hint = "disable-azure-monitor-logs, then az aks stop"
+check = "aks_power:rg-p6-aks:aks-learn:Stopped"
+fail_hint = "Stop aks-learn after the alert lab so the node does not sit overnight."
+look_for = ["logs disabled", "cluster Stopped"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "An alert is useful only if someone is notified. After the lab, turn logs down and stop AKS."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "notes"
+title = "Phase 8 in your words"
+body = "How do you open one request and see gateway, service and MySQL/Blob? How do you find a pod log with KQL?"

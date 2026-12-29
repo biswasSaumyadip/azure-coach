@@ -1,0 +1,81 @@
+id = "4.1"
+phase = 4
+title = "Create the server and look at what you chose"
+roadmap_heading = "Lesson 4.1 - Create the server and look at what you chose"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create MySQL 8.4 Burstable with public access for your IP only"
+body = """
+Public vs private access is chosen when you create the server. You cannot casually flip it later.
+
+Keep one PowerShell window. Save $RG, $LOCATION, $MYIP, and $SERVER.
+
+Do this in order:
+1. Create rg-p4-mysql
+2. List Burstable SKUs so you can see what this region offers
+3. Create Flexible Server 8.4, Standard_B1ms, public access for your IP only
+4. Show state, fqdn, and public network access
+
+Replace the password placeholder. Stop the server at the end of every session.
+"""
+pass2_body = "Public vs private access is chosen at creation. Stop the server at the end of every session. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create MySQL 8.4 Burstable with public access for your IP only. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Create the group"
+command = "$RG = \"rg-p4-mysql\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=4"
+hint = "az group create rg-p4-mysql in centralindia"
+check = "group_exists:rg-p4-mysql"
+look_for = ["rg-p4-mysql"]
+
+[[steps]]
+kind = "lab"
+title = "List Burstable SKUs"
+body = "This is a read. It shows which MySQL versions and Burstable sizes exist in $LOCATION. The create command still uses Standard_B1ms from the roadmap."
+command = "az mysql flexible-server list-skus -l $LOCATION --query \"[0].supportedFlexibleServerEditions[?name=='Burstable'].supportedServerVersions[].{version:name, skus:supportedSkus[].name}\" -o json"
+hint = "az mysql flexible-server list-skus for Burstable"
+check = "self"
+look_for = ["Burstable SKU names", "version 8.4 if listed"]
+
+[[steps]]
+kind = "lab"
+title = "Create the Flexible Server"
+body = "--public-access $MYIP opens the firewall for your current public IP only. Replace '<StrongPassword!123>' with a real password and keep it for later mysql logins."
+command = "$MYIP = (Invoke-RestMethod https://api.ipify.org)\n$SERVER = \"mysql-lazaro-$(Get-Random -Maximum 99999)\"\n\naz mysql flexible-server create -g $RG -n $SERVER -l $LOCATION `\n  --tier Burstable --sku-name Standard_B1ms --storage-size 20 --version 8.4 `\n  --admin-user lazaroadmin --admin-password '<StrongPassword!123>' `\n  --public-access $MYIP --tags owner=lazaro phase=4"
+hint = "Create Flexible Server 8.4 Standard_B1ms with --public-access your IP"
+check = "resource_type_in_group:rg-p4-mysql:Microsoft.DBforMySQL/flexibleServers"
+fail_hint = "Replace the password placeholder. Keep $LOCATION in the student list."
+look_for = ["$SERVER name", "create succeeded"]
+
+[[steps]]
+kind = "look"
+title = "Look at what you chose"
+body = "Write down the fqdn. order-service will use that host name later. public should be Enabled, and the firewall should still be only your IP."
+command = "az mysql flexible-server show -g $RG -n $SERVER --query \"{state:state, fqdn:fullyQualifiedDomainName, tier:sku.tier, sku:sku.name, public:network.publicNetworkAccess}\" -o json"
+hint = "az mysql flexible-server show for state, fqdn, tier, sku, public"
+check = "resource_type_in_group:rg-p4-mysql:Microsoft.DBforMySQL/flexibleServers"
+look_for = ["fqdn", "Ready", "Public"]
+
+[[steps]]
+kind = "explain"
+title = "Network mode is a create-time choice"
+body = "You cannot casually flip public vs private later the way you flip a tag. Version 8.4 is the LTS the roadmap asks for."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "order-service JDBC URL will use the fqdn and sslMode=REQUIRED."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "MySQL Flexible Server overview"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/overview"
+
+[[steps.links]]
+label = "Networking concepts"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/concepts-networking"

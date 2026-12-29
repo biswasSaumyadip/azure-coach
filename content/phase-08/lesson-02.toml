@@ -1,0 +1,37 @@
+id = "8.2"
+phase = 8
+title = "Attach the Java agent and give each service a role name"
+roadmap_heading = "Lesson 8.2 - Attach the Java agent and give each service a role name"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Agent on all three services, one trace on the application map"
+pass2_body = "Agent on all three services, one trace on the application map. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Agent on all three services, one trace on the application map. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Dockerfile agent and env"
+body = "Download applicationinsights-agent-3.x.x.jar. COPY it. Add -javaagent to JAVA_TOOL_OPTIONS. Set APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME (or APPLICATIONINSIGHTS_ROLE_NAME) to api-gateway, order-service, document-service. Rebuild, push, deploy."
+command = "COPY applicationinsights-agent.jar /app/applicationinsights-agent.jar\nENV JAVA_TOOL_OPTIONS=\"-XX:MaxRAMPercentage=75 -javaagent:/app/applicationinsights-agent.jar\""
+hint = "Agent jar in the image, connection string and role name per service"
+check = "self"
+look_for = ["javaagent", "OTEL_SERVICE_NAME or role name"]
+
+[[steps]]
+kind = "look"
+title = "Application map"
+body = "Send one request through the gateway. Then open Application Insights > Application map. The map should show all three services on one trace."
+command = "curl.exe -i http://<gateway-ip>/api/orders"
+hint = "Call /api/orders through the gateway, then open the application map"
+check = "self"
+look_for = ["api-gateway", "order-service", "document-service"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "The Java agent turns each service into a named node on the application map. One request should show all three."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

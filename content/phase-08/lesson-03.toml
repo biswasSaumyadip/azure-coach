@@ -1,0 +1,62 @@
+id = "8.3"
+phase = 8
+title = "Turn on AKS logs, then find one pod with KQL"
+roadmap_heading = "Lesson 8.3 - Turn on AKS logs, then find one pod with KQL"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Enable monitor logs, run the three KQL queries from the roadmap"
+body = """
+Two stores:
+- Application Insights holds traces: requests and dependencies
+- Log Analytics holds container stdout in ContainerLogV2
+
+KQL is the query language. Paste one query at a time. Requires Azure CLI 2.91.0+ without old aks-preview.
+"""
+pass2_body = "Requires Azure CLI 2.91.0+ without old aks-preview. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Enable monitor logs, run the three KQL queries from the roadmap. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Enable AKS monitor logs"
+body = "$LAW_ID is the workspace id from Lesson 8.1. This sends container logs to that workspace."
+command = "az aks update -g $RG -n aks-learn --enable-azure-monitor-logs --workspace-resource-id $LAW_ID"
+hint = "az aks update --enable-azure-monitor-logs --workspace-resource-id $LAW_ID"
+check = "self"
+look_for = ["monitor logs enabled"]
+
+[[steps]]
+kind = "lab"
+title = "KQL: failed requests"
+body = "In Application Insights Logs, paste this. It counts requests and failures in 5-minute buckets."
+command = "requests\n| where timestamp > ago(1h)\n| summarize total = count(), failed = countif(success == false) by name, bin(timestamp, 5m)\n| order by timestamp desc"
+hint = "Paste the requests KQL from the roadmap into Application Insights Logs"
+check = "self"
+look_for = ["requests"]
+
+[[steps]]
+kind = "lab"
+title = "KQL: slow dependencies"
+body = "Still in Application Insights Logs. This lists the slowest outbound calls by p95 duration."
+command = "dependencies\n| where timestamp > ago(1h)\n| summarize p95 = percentile(duration, 95), calls = count() by type, target, name\n| top 10 by p95 desc"
+hint = "Paste the dependencies KQL from the roadmap"
+check = "self"
+look_for = ["dependencies"]
+
+[[steps]]
+kind = "lab"
+title = "KQL: one pod log"
+body = "In the Log Analytics workspace, not Application Insights. This finds recent stdout from order-service pods in namespace apps."
+command = "ContainerLogV2\n| where TimeGenerated > ago(30m)\n| where PodNamespace == \"apps\" and PodName startswith \"order-service\"\n| project TimeGenerated, PodName, LogMessage\n| order by TimeGenerated desc"
+hint = "Paste the ContainerLogV2 query in the workspace Logs blade"
+check = "self"
+look_for = ["ContainerLogV2"]
+
+[[steps]]
+kind = "explain"
+title = "One request, one pod log"
+body = "Traces live in Application Insights. Container stdout lives in ContainerLogV2. You need both."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

@@ -1,0 +1,50 @@
+id = "2.4"
+phase = 2
+title = "Create storage and reach it the public way first"
+roadmap_heading = "Lesson 2.4 - Create storage and reach it the public way first"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "See the public DNS answer before you hide the account"
+body = """
+You need a baseline. Create storage in rg-p2-network, grant yourself the blob data role, then nslookup the blob hostname from the laptop and from the VM.
+
+Both lookups should still return a public IP. Lesson 2.6 is when those answers split.
+"""
+pass2_body = "Create storage, grant yourself the data role, nslookup from the laptop and from the VM. Both should still be public for now. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "See the public DNS answer before you hide the account. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Create storage and grant the blob role"
+body = "Save $ST and $ST_ID. The role is the same Storage Blob Data Contributor from Phase 3."
+command = "$ST = \"stlazarop2$(Get-Random -Maximum 99999)\"\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --allow-blob-public-access false --tags owner=lazaro phase=2\n$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+hint = "Create storage, save $ST_ID, grant blob role"
+check = "storage_in_group:rg-p2-network"
+look_for = ["storage account name"]
+
+[[steps]]
+kind = "lab"
+title = "Laptop nslookup and container demo"
+body = "Write down the IP from nslookup. It should be a public address, not 10.10.x."
+command = "nslookup \"$ST.blob.core.windows.net\"\naz storage container create --account-name $ST -n demo --auth-mode login"
+hint = "nslookup the blob hostname, then create container demo with --auth-mode login"
+check = "storage_in_group:rg-p2-network"
+look_for = ["public IP from nslookup"]
+
+[[steps]]
+kind = "look"
+title = "VM lookup is still public"
+body = "SSH to the VM and run this. Replace the storage account name. Write down the IP. You will compare it after the private endpoint."
+command = "nslookup <storage-account>.blob.core.windows.net"
+check = "self"
+look_for = ["same public IP as the laptop"]
+
+[[steps]]
+kind = "explain"
+title = "Public path first"
+body = "You cannot see the DNS split until you have a baseline. Right now laptop and VM both see a public IP."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

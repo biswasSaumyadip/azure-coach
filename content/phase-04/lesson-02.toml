@@ -1,0 +1,47 @@
+id = "4.2"
+phase = 4
+title = "Create the database, change a parameter, connect with TLS"
+roadmap_heading = "Lesson 4.2 - Create the database, change a parameter, connect with TLS"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create ordersdb, turn on slow_query_log, connect with SSL, then fail without SSL"
+pass2_body = "Create ordersdb, turn on slow_query_log, connect with SSL, then fail without SSL. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create ordersdb, turn on slow_query_log, connect with SSL, then fail without SSL. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Database and parameters"
+command = "az mysql flexible-server db create -g $RG -s $SERVER -d ordersdb\naz mysql flexible-server parameter show -g $RG -s $SERVER -n max_connections --query value\naz mysql flexible-server parameter set -g $RG -s $SERVER -n slow_query_log --value ON"
+hint = "db create ordersdb, show max_connections, set slow_query_log ON"
+check = "mysql_in_group:rg-p4-mysql"
+look_for = ["ordersdb", "slow_query_log ON"]
+
+[[steps]]
+kind = "lab"
+title = "Connect with TLS"
+body = "Use Workbench, DBeaver, or mysql CLI. Host is <server>.mysql.database.azure.com, user lazaroadmin, SSL required."
+command = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED\n\nUSE ordersdb;\nSELECT @@require_secure_transport, @@max_connections;\nCREATE TABLE ping (id INT PRIMARY KEY);\nINSERT INTO ping VALUES (1);\nSELECT * FROM ping;"
+hint = "Connect with SSL required, then run the ping SQL"
+check = "self"
+fail_hint = "Use --ssl-mode=REQUIRED and the firewall rule for your current public IP."
+look_for = ["require_secure_transport", "ping row"]
+
+[[steps]]
+kind = "break"
+title = "SSL disabled must fail"
+body = "In the MySQL client, turn SSL off and connect again. Azure should refuse the connection."
+command = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=DISABLED"
+hint = "Same host and user, SSL disabled. It should fail."
+check = "self"
+question = "Why does Azure MySQL refuse a cleartext connection?"
+look_for = ["connection refused or SSL required"]
+
+[[steps]]
+kind = "explain"
+title = "max_connections is a ceiling"
+body = "Write down max_connections. Later Hikari pool size times replica count must stay under it."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

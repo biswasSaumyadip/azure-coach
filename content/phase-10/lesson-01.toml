@@ -1,0 +1,29 @@
+id = "10.1"
+phase = 10
+title = "Write infra/create.ps1 and run it from zero"
+roadmap_heading = "Lesson 10.1 - Write infra/create.ps1 and run it from zero"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Rebuild from an empty subscription"
+body = "Create rg-capstone and reuse rg-shared-acr. Make the script idempotent. Do not copy earlier labs unless you are stuck."
+pass2_body = "Create rg-capstone and reuse rg-shared-acr. Make the script idempotent. Do not copy earlier labs unless you are stuck. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Write and run infra/create.ps1 from memory of the earlier phases."
+
+[[steps]]
+kind = "lab"
+title = "Idempotent create"
+body = "The script should be safe to rerun. Tag resources. Use $LOCATION = centralindia. Start with the group, then rebuild AKS, MySQL, Key Vault, storage, and identities from earlier phases."
+command = "$RG = \"rg-capstone\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=10\n# Write infra/create.ps1 so a second run does not fail.\n# Reuse rg-shared-acr. Recreate aks-capstone, MySQL, Key Vault, storage, and identities."
+hint = "Create rg-capstone, then make create.ps1 safe to rerun"
+check = "group_exists:rg-capstone"
+look_for = ["rg-capstone", "second run does not fail"]
+
+[[steps]]
+kind = "explain"
+title = "Capstone is recall"
+body = "If you need the earlier lessons, that is a signal for Pass 2 or Pass 3, not a reason to skip the rebuild."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

@@ -1,0 +1,72 @@
+id = "4.5"
+phase = 4
+title = "Try Entra authentication"
+roadmap_heading = "Lesson 4.5 - Try Entra authentication"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Try Entra admin and a token login. If the tenant blocks it, keep the password admin and continue."
+body = """
+The goal is passwordless MySQL login. Student tenants sometimes block the Graph or Entra admin steps. If that happens, write down the error, keep the password admin, and continue.
+
+You will try four things:
+1. A Graph-scoped login
+2. Two managed identities: one for the server, one for the app
+3. Make yourself the Entra admin on the server
+4. Get an oss-rdbms token and try mysql with that token as the password
+"""
+pass2_body = "Try Entra admin and a token login. If the tenant blocks it, keep the password admin and continue. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Try Entra admin and a token login. If the tenant blocks it, keep the password admin and continue. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Graph login and two identities"
+body = "The Graph scope is needed for some Entra admin commands. id-mysql-server is assigned to the server. id-orders-app is the app identity you may map later."
+command = "az login --scope https://graph.microsoft.com/.default\n\naz identity create -g $RG -n id-mysql-server\naz identity create -g $RG -n id-orders-app"
+hint = "Graph-scoped login, then create id-mysql-server and id-orders-app"
+check = "self"
+look_for = ["both identities created, or a tenant block you wrote down"]
+
+[[steps]]
+kind = "lab"
+title = "Assign the server identity and create the Entra admin"
+body = "If ad-admin create fails because the tenant blocks it, write the error and skip to the explanation."
+command = "$UPN = (az ad signed-in-user show --query userPrincipalName -o tsv).Trim()\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz mysql flexible-server identity assign -g $RG -s $SERVER --identity id-mysql-server\naz mysql flexible-server ad-admin create -g $RG -s $SERVER `\n  --display-name $UPN `\n  --object-id $ME `\n  --identity id-mysql-server"
+hint = "Save $UPN and $ME, assign server identity, ad-admin create"
+check = "self"
+look_for = ["whether Entra admin was accepted"]
+
+[[steps]]
+kind = "lab"
+title = "Get a token and try mysql login"
+body = "The token is the password. --enable-cleartext-plugin is required for this token login. If Entra admin was blocked, this login will fail too."
+command = "$TOKEN = (az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv).Trim()\n# mysql -h <server>.mysql.database.azure.com -u <your-upn> --enable-cleartext-plugin --password=\"$TOKEN\""
+hint = "get-access-token --resource-type oss-rdbms, then the mysql token login from the roadmap"
+check = "self"
+look_for = ["token login worked, or a tenant block you wrote down"]
+
+[[steps]]
+kind = "lab"
+title = "Map the app identity if login worked"
+body = "Run this SQL only if the Entra admin login worked. Replace the client id of id-orders-app."
+command = "SET aad_auth_validate_oids_in_tenant = OFF;\nCREATE AADUSER 'orders-app' IDENTIFIED BY '<client-id-of-id-orders-app>';\nGRANT ALL PRIVILEGES ON ordersdb.* TO 'orders-app'@'%';"
+hint = "SQL from the roadmap, client id of id-orders-app"
+check = "self"
+look_for = ["AADUSER or a tenant block you wrote down"]
+
+[[steps]]
+kind = "explain"
+title = "Passwordless is the goal, not a blocker"
+body = "If the student tenant blocks Entra admin setup, keep the password admin and continue. The idea is still: the app should not need a password in YAML."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Microsoft Entra authentication"
+url = "https://learn.microsoft.com/azure/mysql/security/security-entra-authentication"

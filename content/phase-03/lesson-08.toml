@@ -1,0 +1,26 @@
+id = "3.8"
+phase = 3
+title = "Tear down"
+roadmap_heading = "Lesson 3.8 - Tear down"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "teardown"
+title = "Delete rg-p3-data"
+command = "az group delete -n $RG --yes --no-wait\naz keyvault list-deleted -o table"
+hint = "Delete the group, then list deleted vaults. Purge only if you need the name."
+check = "group_missing:rg-p3-data"
+look_for = ["rg-p3-data gone", "deleted vaults listed"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "Deleting the group removes storage, vault, and App Configuration together. Soft-deleted vault names can stick until you purge."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+
+[[steps]]
+kind = "notes"
+title = "Phase 3 in your words"
+body = "Which data-plane role does each service need? Why does re-creating a deleted vault name fail?"

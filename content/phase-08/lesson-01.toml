@@ -1,0 +1,45 @@
+id = "8.1"
+phase = 8
+title = "Create the workspace with a hard daily cap"
+roadmap_heading = "Lesson 8.1 - Create the workspace with a hard daily cap"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create law-learn with 0.2 GB daily cap and appi-learn"
+body = """
+Two resources:
+- law-learn: Log Analytics workspace. Container logs land here. Daily cap 0.2 GB so a noisy cluster cannot burn credit.
+- appi-learn: Application Insights. Traces land here. It is linked to the workspace.
+
+Save $LAW_ID and $AI_CONN. Later lessons need both.
+"""
+pass2_body = "Create law-learn with 0.2 GB daily cap and appi-learn. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create law-learn with 0.2 GB daily cap and appi-learn. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Create the workspace and set the cap"
+body = "Create first, then set quota 0.2, then save the workspace ARM id."
+command = "$RG = \"rg-p6-aks\"\n$LOCATION = \"centralindia\"\n\naz monitor log-analytics workspace create -g $RG -n law-learn -l $LOCATION\naz monitor log-analytics workspace update -g $RG -n law-learn --quota 0.2\n$LAW_ID = (az monitor log-analytics workspace show -g $RG -n law-learn --query id -o tsv).Trim()"
+hint = "Create law-learn, set quota 0.2, save $LAW_ID"
+check = "resource_type_in_group:rg-p6-aks:Microsoft.OperationalInsights/workspaces"
+fail_hint = "Create the workspace before App Insights."
+look_for = ["law-learn", "0.2 GB cap"]
+
+[[steps]]
+kind = "lab"
+title = "Create Application Insights and save the connection string"
+body = "The workspace link is required. Copy $AI_CONN somewhere safe. Lesson 8.2 puts it on the pods."
+command = "az extension add -n application-insights --upgrade\naz monitor app-insights component create -g $RG --app appi-learn -l $LOCATION --workspace $LAW_ID\n$AI_CONN = (az monitor app-insights component show -g $RG --app appi-learn --query connectionString -o tsv).Trim()"
+hint = "Add the App Insights extension, create appi-learn linked to $LAW_ID, save $AI_CONN"
+check = "self"
+look_for = ["connection string"]
+
+[[steps]]
+kind = "explain"
+title = "The cap is a cost guardrail"
+body = "AKS logs add up fast. 0.2 GB/day is the roadmap cap for this lab."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

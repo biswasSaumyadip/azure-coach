@@ -1,0 +1,34 @@
+id = "7.2"
+phase = 7
+title = "Repos: import the code and protect main"
+roadmap_heading = "Lesson 7.2 - Repos: import the code and protect main"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Import Phase 3-6 code and protect main"
+pass2_body = "Import Phase 3-6 code and protect main. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Import Phase 3-6 code and protect main. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Branch policies"
+body = "On main add: minimum reviewers, linked work items, comment resolution, and build validation once Lesson 7.4 exists."
+check = "self"
+look_for = ["main requires a PR"]
+
+[[steps]]
+kind = "break"
+title = "Push straight to main"
+body = "Try a direct push or a PR with no work item. Read the policy failure."
+check = "self"
+question = "Which policy blocked you?"
+look_for = ["push rejected"]
+
+[[steps]]
+kind = "explain"
+title = "What just happened"
+body = "A protected main branch rejects a direct push. The PR is the door."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

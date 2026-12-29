@@ -1,0 +1,71 @@
+id = "2.3"
+phase = 2
+title = "Put a VM in the app subnet and SSH in"
+roadmap_heading = "Lesson 2.3 - Put a VM in the app subnet and SSH in"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "SSH in and read the private IP"
+body = """
+vm-test goes in snet-app, behind the NSG from 2.2.
+
+--nsg '""' stops Azure creating a second NSG on the NIC. The subnet NSG is the one you already locked to your IP.
+
+Reuse $SKU from Phase 1, or run the SKU helper. Then create the VM, read both IPs, and SSH.
+"""
+pass2_body = "Reuse $SKU from Phase 1 or run the SKU helper below. --nsg '\"\"' stops Azure creating a second NSG on the NIC. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "SSH in and read the private IP. Write the commands from memory."
+
+[[steps]]
+kind = "lab"
+title = "Find an available SKU"
+body = "Do not hardcode Standard_B1s. Student accounts often hit SkuNotAvailable. Run this pipeline as a block."
+command = "(az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json) |\n  Where-Object {\n    $_.name -match '^Standard_(B[12]|D2)' -and\n    -not ($_.restrictions | Where-Object { $_.type -eq 'Location' }) -and\n    ($_.capabilities | Where-Object name -eq 'CpuArchitectureType').value -eq 'x64'\n  } |\n  Select-Object name,\n    @{N='vCPU';E={($_.capabilities | Where-Object name -eq 'vCPUs').value}},\n    @{N='RAM_GB';E={($_.capabilities | Where-Object name -eq 'MemoryGB').value}},\n    @{N='BlockedZones';E={($_.restrictions.restrictionInfo.zones) -join ','}} |\n  Sort-Object {[int]$_.vCPU}, {[double]$_.RAM_GB} |\n  Format-Table -AutoSize"
+hint = "Run the SKU helper, then pick an available x64 size"
+check = "self"
+look_for = ["an available x64 SKU"]
+
+[[steps]]
+kind = "lab"
+title = "Create vm-test in snet-app"
+body = "Replace the SKU placeholder. The VM must land in vnet-learn / snet-app. Keep --nsg '\"\"'."
+command = "$SKU = \"<available-sku-from-list-skus>\"\naz vm create -g $RG -n vm-test --image Ubuntu2404 --size $SKU `\n  --vnet-name vnet-learn --subnet snet-app --admin-username azureuser --generate-ssh-keys `\n  --nsg '\"\"' --public-ip-sku Standard"
+hint = "az vm create into snet-app with --nsg '\"\"'"
+check = "vm_exists:rg-p2-network:vm-test"
+fail_hint = "SkuNotAvailable: pick another size. Keep --nsg '\"\"' so Azure does not add a second NSG."
+look_for = ["vm-test"]
+
+[[steps]]
+kind = "look"
+title = "Read public and private IPs"
+body = "Public IP is how you SSH from the laptop. Private IP should be in 10.10.1.0/24."
+command = "$VMIP = (az vm show -d -g $RG -n vm-test --query publicIps -o tsv).Trim()\naz vm show -d -g $RG -n vm-test --query \"{public:publicIps, private:privateIps}\" -o table"
+hint = "Save $VMIP, then show public and private IPs"
+check = "vm_exists:rg-p2-network:vm-test"
+look_for = ["public IP", "private IP"]
+
+[[steps]]
+kind = "lab"
+title = "SSH in"
+command = "ssh azureuser@$VMIP"
+hint = "ssh azureuser@$VMIP"
+check = "self"
+look_for = ["SSH login"]
+
+[[steps]]
+kind = "lab"
+title = "On the VM"
+body = "These commands run on the VM in bash. ip addr should show 10.10.1.x. Then exit."
+command = "hostname\nip addr show\nnslookup azure.microsoft.com\nexit"
+hint = "hostname, ip addr show, nslookup, exit"
+check = "self"
+look_for = ["private IP in 10.10.1.0/24"]
+
+[[steps]]
+kind = "explain"
+title = "Two addresses"
+body = "Public IP is how you SSH from the laptop. Private IP is how the VNet talks. Later the private endpoint also gets a private IP."
+depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
