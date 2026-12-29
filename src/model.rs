@@ -169,6 +169,16 @@ pub struct Progress {
     pub cursors: Vec<Cursor>,
     #[serde(default)]
     pub recalls: Vec<Note>,
+    #[serde(default)]
+    pub reviews: Vec<Review>,
+}
+
+/// A missed question waiting to come back. `due` is a UTC Unix day number.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Review {
+    pub prompt: String,
+    pub stage: u8,
+    pub due: u64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -202,6 +212,7 @@ impl Default for Progress {
             mcq_answered: 0,
             cursors: Vec::new(),
             recalls: Vec::new(),
+            reviews: Vec::new(),
         }
     }
 }

@@ -1,4 +1,4 @@
-use crate::model::Mcq;
+use crate::model::{Mcq, Review};
 
 pub fn difficulty_name(level: u8) -> &'static str {
     match level {
@@ -69,6 +69,97 @@ pub fn seed_for(text: &str, salt: u32) -> u64 {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     hash ^ u64::from(salt).wrapping_mul(0x9e3779b97f4a7c15)
+}
+
+/// Drop review rows whose prompt is no longer in the bank.
+pub fn prune_reviews(reviews: &mut Vec<Review>, bank: &[Mcq]) -> bool {
+    let before = reviews.len();
+    reviews.retain(|review| bank.iter().any(|q| q.prompt == review.prompt));
+    reviews.len() != before
+}
+
+pub fn due_count(reviews: &[Review], today: u64) -> usize {
+    reviews.iter().filter(|review| review.due <= today).count()
+}
+
+/// Record one answer. `today` is a UTC Unix day so tests do not depend on the clock.
+/// Wrong: add or reset, due tomorrow. Right when due: 3 days, then 7 days, then drop.
+/// Right before the due day leaves the entry alone.
+pub fn apply_answer(reviews: &mut Vec<Review>, prompt: &str, correct: bool, today: u64) {
+    if !correct {
+        if let Some(review) = reviews.iter_mut().find(|review| review.prompt == prompt) {
+            review.stage = 0;
+            review.due = today.saturating_add(1);
+        } else {
+            reviews.push(Review {
+                prompt: prompt.to_string(),
+                stage: 0,
+                due: today.saturating_add(1),
+            });
+        }
+        return;
+    }
+    let Some(index) = reviews.iter().position(|review| review.prompt == prompt) else {
+        return;
+    };
+    if reviews[index].due > today {
+        return;
+    }
+    match reviews[index].stage {
+        0 => {
+            reviews[index].stage = 1;
+            reviews[index].due = today.saturating_add(3);
+        }
+        1 => {
+            reviews[index].stage = 2;
+            reviews[index].due = today.saturating_add(7);
+        }
+        _ => {
+            reviews.remove(index);
+        }
+    }
+}
+
+/// Due questions first, then fill from `lesson_ids` with no repeated prompt.
+pub fn pick_practice(
+    bank: &[Mcq],
+    reviews: &[Review],
+    lesson_ids: &[String],
+    difficulty: u8,
+    count: usize,
+    seed: u64,
+    today: u64,
+) -> Vec<Mcq> {
+    let mut due: Vec<&Review> = reviews.iter().filter(|review| review.due <= today).collect();
+    due.sort_by_key(|review| review.due);
+    let mut picked = Vec::new();
+    for review in due {
+        if picked.len() >= count {
+            break;
+        }
+        if picked.iter().any(|q: &Mcq| q.prompt == review.prompt) {
+            continue;
+        }
+        if let Some(question) = bank.iter().find(|q| q.prompt == review.prompt) {
+            picked.push(question.clone());
+        }
+    }
+    if picked.len() < count {
+        let taken: Vec<String> = picked.iter().map(|q| q.prompt.clone()).collect();
+        let rest: Vec<Mcq> = bank
+            .iter()
+            .filter(|q| !taken.iter().any(|prompt| prompt == &q.prompt))
+            .cloned()
+            .collect();
+        picked.extend(pick_review(
+            &rest,
+            lesson_ids,
+            difficulty,
+            count - picked.len(),
+            seed,
+        ));
+    }
+    picked
 }
 
 /// Seeded Fisher-Yates shuffle (splitmix64).
@@ -164,5 +255,91 @@ mod tests {
         let picked = pick_review(&bank, &["2.3".into()], 2, 10, 1);
         assert_eq!(picked.len(), 3);
         assert!(picked.iter().all(|q| q.lesson == "2.3"));
+    }
+
+    fn review(prompt: &str, stage: u8, due: u64) -> Review {
+        Review {
+            prompt: prompt.into(),
+            stage,
+            due,
+        }
+    }
+
+    #[test]
+    fn a_miss_schedules_the_question_for_the_next_day() {
+        let mut reviews = Vec::new();
+        apply_answer(&mut reviews, "What does az login leave on your PC?", false, 10);
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(reviews[0].stage, 0);
+        assert_eq!(reviews[0].due, 11);
+        assert_eq!(due_count(&reviews, 10), 0);
+        assert_eq!(due_count(&reviews, 11), 1);
+    }
+
+    #[test]
+    fn a_due_correct_answer_moves_to_three_then_seven_then_drops() {
+        let prompt = "prompt";
+        let mut reviews = vec![review(prompt, 0, 11)];
+        apply_answer(&mut reviews, prompt, true, 11);
+        assert_eq!(reviews[0].stage, 1);
+        assert_eq!(reviews[0].due, 14);
+        apply_answer(&mut reviews, prompt, true, 14);
+        assert_eq!(reviews[0].stage, 2);
+        assert_eq!(reviews[0].due, 21);
+        apply_answer(&mut reviews, prompt, true, 21);
+        assert!(reviews.is_empty());
+    }
+
+    #[test]
+    fn a_correct_answer_before_the_due_day_changes_nothing() {
+        let mut reviews = vec![review("prompt", 1, 20)];
+        apply_answer(&mut reviews, "prompt", true, 18);
+        assert_eq!(reviews[0].stage, 1);
+        assert_eq!(reviews[0].due, 20);
+    }
+
+    #[test]
+    fn a_later_miss_resets_the_schedule() {
+        let mut reviews = vec![review("prompt", 2, 30)];
+        apply_answer(&mut reviews, "prompt", false, 30);
+        assert_eq!(reviews[0].stage, 0);
+        assert_eq!(reviews[0].due, 31);
+    }
+
+    #[test]
+    fn a_prompt_that_left_the_bank_is_dropped() {
+        let (bank, _) = bank();
+        let mut reviews = vec![
+            review(&bank[0].prompt, 0, 1),
+            review("gone from the bank", 0, 1),
+        ];
+        assert!(prune_reviews(&mut reviews, &bank));
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(reviews[0].prompt, bank[0].prompt);
+    }
+
+    #[test]
+    fn practice_asks_due_questions_first_and_does_not_repeat() {
+        let (bank, ids) = bank();
+        let reviews = vec![
+            review(&bank[0].prompt, 0, 5),
+            review(&bank[3].prompt, 0, 4),
+            review(&bank[6].prompt, 1, 9),
+        ];
+        let picked = pick_practice(&bank, &reviews, &ids, 1, 5, 3, 5);
+        assert_eq!(picked.len(), 5);
+        assert_eq!(picked[0].prompt, bank[3].prompt);
+        assert_eq!(picked[1].prompt, bank[0].prompt);
+        let unique: HashSet<_> = picked.iter().map(|q| &q.prompt).collect();
+        assert_eq!(unique.len(), 5);
+    }
+
+    #[test]
+    fn due_questions_are_asked_even_when_no_phase_is_finished() {
+        let (bank, _) = bank();
+        let reviews = vec![review(&bank[1].prompt, 0, 2)];
+        let picked = pick_practice(&bank, &reviews, &[], 1, 5, 1, 2);
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0].prompt, bank[1].prompt);
     }
 }

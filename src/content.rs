@@ -125,4 +125,19 @@ mod tests {
             assert!((1..=3).contains(&q.difficulty), "{}", q.prompt);
         }
     }
+
+    #[test]
+    fn mcq_prompts_are_unique() {
+        let course = load_course_from(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"))
+            .expect("load content");
+        let mut seen = std::collections::HashSet::new();
+        for question in &course.mcqs {
+            assert!(
+                seen.insert(question.prompt.as_str()),
+                "duplicate MCQ prompt: {}",
+                question.prompt
+            );
+        }
+        assert_eq!(seen.len(), course.mcqs.len());
+    }
 }

@@ -190,8 +190,22 @@ impl CoachApp {
             pending_jump: None,
         };
         app.open_phase = app.lesson().map(|l| l.phase);
+        app.sync_reviews();
         app.load_drafts();
         app
+    }
+
+    fn sync_reviews(&mut self) {
+        let Some(course) = &self.course else {
+            return;
+        };
+        if mcq::prune_reviews(&mut self.progress.reviews, &course.mcqs) {
+            self.persist();
+        }
+    }
+
+    fn due_count(&self) -> usize {
+        mcq::due_count(&self.progress.reviews, progress::unix_day())
     }
 
     fn poll_jobs(&mut self, ctx: &egui::Context) {
@@ -453,7 +467,7 @@ impl CoachApp {
             .filter(|l| l.phase == lesson.phase)
             .map(|l| l.id.clone())
             .collect();
-        let questions = self.pick_questions(&phase_ids, 1);
+        let questions = self.pick_questions(&phase_ids, 5);
         if questions.is_empty() {
             self.finish_lesson(lesson);
             return;
@@ -462,25 +476,46 @@ impl CoachApp {
         self.go_to(Screen::Quiz);
     }
 
-    fn open_practice_quiz(&mut self) {
+    fn open_quiz_tab(&mut self) {
         // Return to a quiz that is already open instead of replacing it.
         if self.quiz.is_some() {
             self.go_to(Screen::Quiz);
             return;
         }
+        self.sync_reviews();
+        self.go_to(Screen::Quiz);
+    }
+
+    fn start_practice(&mut self) {
+        self.sync_reviews();
         let lessons = self.practice_lessons();
-        if lessons.is_empty() {
-            self.go_to(Screen::Learn);
+        let today = progress::unix_day();
+        if mcq::due_count(&self.progress.reviews, today) == 0 && lessons.is_empty() {
             self.say(Tone::Info, "Finish a phase first. The quiz covers what you have built.");
             return;
         }
-        let questions = self.pick_questions(&lessons, 3);
+        let Some(course) = &self.course else {
+            return;
+        };
+        let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
+        let seed = mcq::seed_for(
+            &format!("{}:{}", self.progress.pass, lessons.join(",")),
+            self.progress.mcq_answered,
+        );
+        let questions = mcq::pick_practice(
+            &course.mcqs,
+            &self.progress.reviews,
+            &lessons,
+            level,
+            5,
+            seed,
+            today,
+        );
         if questions.is_empty() {
             self.say(Tone::Warn, "No quiz questions loaded.");
             return;
         }
         self.quiz = Some(Self::session(String::new(), questions, false, self.progress.mcq_streak));
-        self.go_to(Screen::Quiz);
     }
 
     fn session(lesson_id: String, questions: Vec<Mcq>, finish_lesson: bool, streak: u32) -> QuizSession {
@@ -509,9 +544,11 @@ impl CoachApp {
             return;
         }
         quiz.revealed = true;
+        let prompt = quiz.questions[quiz.index].prompt.clone();
+        let correct = selected == quiz.answer;
         let progress = &mut self.progress;
         progress.mcq_answered = progress.mcq_answered.saturating_add(1);
-        if selected == quiz.answer {
+        if correct {
             progress.mcq_correct = progress.mcq_correct.saturating_add(1);
             progress.mcq_streak = progress.mcq_streak.saturating_add(1);
             progress.mcq_best_streak = progress.mcq_best_streak.max(progress.mcq_streak);
@@ -519,6 +556,7 @@ impl CoachApp {
         } else {
             progress.mcq_streak = 0;
         }
+        mcq::apply_answer(&mut progress.reviews, &prompt, correct, progress::unix_day());
         self.persist();
     }
 
@@ -543,7 +581,7 @@ impl CoachApp {
         });
         match lesson {
             Some(lesson) => self.finish_lesson(&lesson),
-            None => self.go_to(Screen::Learn),
+            None => {}
         }
     }
 
@@ -704,7 +742,7 @@ impl CoachApp {
                 self.go_to(Screen::Learn);
             }
             if w::tab(ui, p, self.screen == Screen::Quiz, "Quiz") {
-                self.open_practice_quiz();
+                self.open_quiz_tab();
             }
             if w::tab(ui, p, self.screen == Screen::Journal, "Notes") {
                 self.go_to(Screen::Journal);
@@ -1263,8 +1301,15 @@ impl CoachApp {
             self.progress.streak, self.progress.xp
         ));
         let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
+        let due = self.due_count();
+        if due > 0 {
+            ui.label(format!(
+                "{due} question{} due for review.",
+                if due == 1 { "" } else { "s" }
+            ));
+        }
         ui.label(if self.progress.mcq_answered == 0 {
-            "No quiz answers yet. Each phase ends with one question.".to_string()
+            "No quiz answers yet. Each phase ends with five questions.".to_string()
         } else {
             format!(
                 "Quiz: {} of {} correct, streak {}. Next questions: {}.",
@@ -1325,13 +1370,15 @@ impl CoachApp {
         });
 
         w::part(ui, "How a lesson works");
-        ui.label("Read the mission, run the lab in PowerShell, break it, look, then read a short explanation. Tear down when the phase says so. Each phase ends with one question.");
+        ui.label("Read the mission, run the lab in PowerShell, break it, look, then read a short explanation. Tear down when the phase says so. Each phase ends with five questions.");
     }
 
     fn quiz_view(&mut self, ui: &mut Ui, p: Palette) {
+        if self.quiz.is_none() {
+            self.quiz_start(ui, p);
+            return;
+        }
         let Some(quiz) = &self.quiz else {
-            w::title(ui, "Quiz");
-            ui.label("No quiz in progress.");
             return;
         };
         let question = &quiz.questions[quiz.index];
@@ -1399,6 +1446,39 @@ impl CoachApp {
             self.advance_quiz();
         } else if go {
             self.reveal_answer();
+        }
+    }
+
+    fn quiz_start(&mut self, ui: &mut Ui, p: Palette) {
+        w::title(ui, "Quiz");
+        let due = self.due_count();
+        let lessons = self.practice_lessons();
+        let due_line = format!(
+            "{due} question{} due for review.",
+            if due == 1 { "" } else { "s" }
+        );
+        if due > 0 {
+            w::subtitle(
+                ui,
+                p,
+                &format!("{due_line} Practice asks those first, then fills up to five."),
+            );
+        } else if lessons.is_empty() {
+            w::subtitle(
+                ui,
+                p,
+                &format!("{due_line} Finish a phase to unlock practice."),
+            );
+        } else {
+            w::subtitle(
+                ui,
+                p,
+                &format!("{due_line} Practice asks five questions from the phases you have finished."),
+            );
+        }
+        let can_start = due > 0 || !lessons.is_empty();
+        if w::primary_button(ui, p, can_start, "Start").clicked() {
+            self.start_practice();
         }
     }
 
@@ -1867,7 +1947,7 @@ mod tests {
         assert!(lessons.contains(&"0.1".to_string()));
         assert!(lessons.contains(&"1.4".to_string()));
         assert!(!lessons.iter().any(|id| id.starts_with("2.")));
-        assert_eq!(app.pick_questions(&lessons, 3).len(), 3);
+        assert_eq!(app.pick_questions(&lessons, 5).len(), 5);
     }
 
     #[test]
@@ -1877,9 +1957,54 @@ mod tests {
         let mut app = app(progress);
         let lesson = app.lesson().unwrap().clone();
         app.start_phase_quiz(&lesson);
+        assert_eq!(app.quiz.as_ref().unwrap().questions.len(), 5);
         app.go_to(Screen::Learn);
-        app.open_practice_quiz();
+        app.open_quiz_tab();
         assert!(app.quiz.as_ref().unwrap().finish_lesson);
+        assert_eq!(app.screen, Screen::Quiz);
+    }
+
+    #[test]
+    fn practice_on_pass_two_can_ask_due_questions_with_no_finished_phase() {
+        let course = course();
+        let prompt = course.mcqs[0].prompt.clone();
+        let mut progress = at("0.1", 0);
+        progress.pass = 2;
+        progress.reviews.push(crate::model::Review {
+            prompt: prompt.clone(),
+            stage: 0,
+            due: 0,
+        });
+        let mut app = app(progress);
+        app.start_practice();
+        let quiz = app.quiz.as_ref().expect("practice started");
+        assert!(!quiz.finish_lesson);
+        assert_eq!(quiz.questions[0].prompt, prompt);
+        assert!(quiz.questions.len() <= 5);
+    }
+
+    #[test]
+    fn finishing_practice_returns_to_the_quiz_start_page() {
+        let mut progress = at("2.1", 0);
+        for id in ["0.7", "1.7"] {
+            progress.completed.push(Progress::done_key(1, id));
+        }
+        let mut app = app(progress);
+        app.open_quiz_tab();
+        app.start_practice();
+        assert_eq!(app.quiz.as_ref().unwrap().questions.len(), 5);
+        loop {
+            let quiz = app.quiz.as_mut().unwrap();
+            quiz.selected = Some(quiz.answer);
+            app.reveal_answer();
+            let last = app.quiz.as_ref().unwrap().index + 1 == app.quiz.as_ref().unwrap().questions.len();
+            app.advance_quiz();
+            if last {
+                break;
+            }
+        }
+        assert!(app.quiz.is_none());
+        assert_eq!(app.screen, Screen::Quiz);
     }
 
     #[test]
@@ -1992,13 +2117,18 @@ mod tests {
                 app.progress.pass = 2;
                 app
             }, &idle);
+            shoot("quiz-start", learner("2.1", 1), &|stage, app| {
+                stage.click_text("Quiz", |ctx| app.draw(ctx));
+            });
             shoot("quiz", learner("2.1", 1), &|stage, app| {
                 stage.click_text("Quiz", |ctx| app.draw(ctx));
+                stage.click_text("Start", |ctx| app.draw(ctx));
                 app.quiz.as_mut().unwrap().selected = Some(1);
                 stage.settle(|ctx| app.draw(ctx));
             });
             shoot("quiz-wrong", learner("2.1", 1), &|stage, app| {
                 stage.click_text("Quiz", |ctx| app.draw(ctx));
+                stage.click_text("Start", |ctx| app.draw(ctx));
                 let quiz = app.quiz.as_mut().unwrap();
                 quiz.selected = Some((quiz.answer + 1) % 4);
                 app.reveal_answer();

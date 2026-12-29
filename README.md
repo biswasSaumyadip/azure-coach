@@ -2,7 +2,7 @@
 
 Hands-on tutor for [Azure-Spring-Microservices-Roadmap.md](../Azure-Spring-Microservices-Roadmap.md). The markdown is unchanged. If you prefer the file, follow that.
 
-You type every `az` command in PowerShell. The app gives a mission, waits while you work, checks with read-only Azure CLI calls, and explains after you have seen the result. You can paste a command and its output for coaching. After a planned break, you write what failed. At the end of each phase, one MCQ checks what you just built. Difficulty rises with the quiz streak and the daily streak. A miss resets the quiz streak. Pass 2 and Pass 3 hide the commands and ask for more depth.
+You type every `az` command in PowerShell. The app gives a mission, waits while you work, checks with read-only Azure CLI calls, and explains after you have seen the result. You can paste a command and its output for coaching. After a planned break, you write what failed. At the end of each phase, five MCQs check what you just built. A miss does not block finishing the phase. Missed questions come back for review: first after 1 day, then after 3 days, then after 7 days. Practice asks due questions first. Difficulty rises with the quiz streak and the daily streak. A miss resets the quiz streak. Pass 2 and Pass 3 hide the commands and ask for more depth.
 
 Keep one PowerShell window so `$RG`, `$LOCATION`, and the other lab names stay alive. Each lesson has a Lab variables section that lists them. Glossary in the left nav explains VNet, NSG, CIDR, data plane, managed identity, private endpoint, Workload Identity, and Gateway API.
 
@@ -44,4 +44,4 @@ cargo test render_screens -- --ignored
 
 The images are written to `target\snapshots`.
 
-If you already finished earlier labs, open **Setup** at the bottom of Home and find **Already finished earlier phases?** Pick the phase you want to start. The app asks you to confirm, then marks the earlier lessons done for this pass.
+If you already finished earlier labs, open **Setup** at the bottom of Learn and find **Already finished earlier phases?** Pick the phase you want to start. The app asks you to confirm, then marks the earlier lessons done for this pass.

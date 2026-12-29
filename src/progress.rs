@@ -110,10 +110,15 @@ fn unix_seconds() -> u64 {
         .unwrap_or(0)
 }
 
+/// UTC day count since the Unix epoch, the same clock the streak uses.
+pub fn unix_day() -> u64 {
+    unix_seconds() / 86400
+}
+
 pub fn today() -> String {
     // Local date without extra crates: YYYY-MM-DD from Windows via PowerShell is heavy.
     // Use UTC date from system time; streak still works day to day.
-    let days = unix_seconds() / 86400;
+    let days = unix_day();
     // Civil date from Unix day count (Howard Hinnant).
     let z = days as i64 + 719468;
     let era = if z >= 0 { z } else { z - 146096 } / 146097;
@@ -242,5 +247,30 @@ mod tests {
         save_to(&path, &with_xp(30)).unwrap();
         assert_eq!(read_progress(&backup_path(&path)).unwrap().xp, 10);
         assert_eq!(load_from(&path).progress.xp, 30);
+    }
+
+    #[test]
+    fn an_old_progress_file_without_reviews_still_loads() {
+        let path = scratch("old-reviews");
+        fs::write(
+            &path,
+            r#"{
+              "pass": 1,
+              "current_lesson": "0.1",
+              "current_step": 0,
+              "completed": [],
+              "xp": 40,
+              "streak": 2,
+              "last_study": "2026-01-01",
+              "notes": [],
+              "hints_used": 0,
+              "badges": []
+            }"#,
+        )
+        .unwrap();
+        let loaded = load_from(&path);
+        assert!(loaded.notice.is_none());
+        assert_eq!(loaded.progress.xp, 40);
+        assert!(loaded.progress.reviews.is_empty());
     }
 }
