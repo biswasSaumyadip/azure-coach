@@ -21,6 +21,8 @@ pub struct Lesson {
     pub id: String,
     pub phase: u8,
     pub title: String,
+    /// Ties the file to the roadmap. Only tests/coverage.rs reads it.
+    #[allow(dead_code)]
     pub roadmap_heading: String,
     #[serde(default = "default_true")]
     pub must_do: bool,
@@ -95,16 +97,16 @@ pub enum StepKind {
 impl StepKind {
     pub fn label(self) -> &'static str {
         match self {
-            StepKind::Mission => "MISSION",
-            StepKind::Lab => "LAB",
-            StepKind::Break => "BREAK IT",
-            StepKind::Look => "LOOK",
-            StepKind::Explain => "WHAT JUST HAPPENED",
-            StepKind::Check => "CHECK",
-            StepKind::Question => "AFTER THE BREAK",
-            StepKind::Notes => "YOUR WORDS",
-            StepKind::Teardown => "TEAR DOWN",
-            StepKind::Read => "READ AFTER",
+            StepKind::Mission => "Mission",
+            StepKind::Lab => "Lab",
+            StepKind::Break => "Break it",
+            StepKind::Look => "Look",
+            StepKind::Explain => "What just happened",
+            StepKind::Check => "Check",
+            StepKind::Question => "After the break",
+            StepKind::Notes => "Your words",
+            StepKind::Teardown => "Tear down",
+            StepKind::Read => "Read after",
         }
     }
 }

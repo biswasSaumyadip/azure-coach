@@ -81,18 +81,19 @@ pub fn coach_paste(paste: &str, expected_command: &str, fail_hint: &str) -> Vec<
                 .into(),
         );
     }
-    if !fail_hint.is_empty() && looks_like_error(&lower) {
+    let failed = looks_like_error(&lower, expected_command);
+    if !fail_hint.is_empty() && failed {
         notes.push(fail_hint.to_string());
     }
     if notes.is_empty() {
-        if !expected_command.is_empty() && command_shape_matches(text, expected_command) {
-            notes.push(
-                "That command matches this step. Read the output, then click check so Azure Coach can look at the live resource."
-                    .into(),
-            );
-        } else if looks_like_error(&lower) {
+        if failed {
             notes.push(
                 "PowerShell printed an error. Read the first Azure error line. That failure is often the lesson."
+                    .into(),
+            );
+        } else if !expected_command.is_empty() && command_shape_matches(text, expected_command) {
+            notes.push(
+                "That command matches this step. Read the output, then click check so Azure Coach can look at the live resource."
                     .into(),
             );
         } else {
@@ -129,13 +130,51 @@ fn mentions_blob_without_login(text: &str) -> bool {
     blob && !lower.contains("--auth-mode login") && !lower.contains("authorizationpermissionmismatch")
 }
 
-fn looks_like_error(lower: &str) -> bool {
-    lower.contains("error")
-        || lower.contains("exception")
-        || lower.contains("failed")
-        || lower.contains("not found")
-        || lower.contains("denied")
-        || lower.contains("unauthorized")
+/// `lower` is the lowercased paste. Lines that repeat the step's own command are skipped.
+fn looks_like_error(lower: &str, expected_command: &str) -> bool {
+    let expected = expected_command.to_ascii_lowercase();
+    let own_lines: Vec<&str> = expected
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.len() > 3)
+        .collect();
+    lower
+        .lines()
+        .map(str::trim)
+        .filter(|line| !own_lines.iter().any(|own| line.ends_with(own)))
+        .flat_map(|line| line.split(','))
+        .any(part_is_error)
+}
+
+/// One output line, or one property of compact JSON.
+fn part_is_error(part: &str) -> bool {
+    let part = part.trim().trim_start_matches(['{', '[', ' ']);
+    let Some((key, value)) = part.strip_prefix('"').and_then(|rest| rest.split_once("\":")) else {
+        return has_error_word(part);
+    };
+    let value = value.trim();
+    let empty = value.starts_with("{}")
+        || value.starts_with("[]")
+        || matches!(
+            value.trim_end_matches(['}', ']', ' ']),
+            "" | "null" | "\"\"" | "0" | "false"
+        );
+    !empty && (matches!(key, "error" | "errors") || has_error_word(value))
+}
+
+fn has_error_word(text: &str) -> bool {
+    [
+        "error",
+        "exception",
+        "failed",
+        "not found",
+        "could not be found",
+        "not recognized",
+        "denied",
+        "unauthorized",
+    ]
+    .iter()
+    .any(|word| text.contains(word))
 }
 
 fn command_shape_matches(paste: &str, expected: &str) -> bool {
@@ -177,5 +216,41 @@ mod tests {
     fn catches_sku() {
         let notes = coach_paste("SkuNotAvailable: Standard_B1s", "", "");
         assert!(notes.iter().any(|n| n.contains("SKU helper")));
+    }
+
+    const GROUP: &str = "az group create -n $RG -l $LOCATION";
+
+    #[test]
+    fn failed_command_is_not_approved() {
+        for output in [
+            "ERROR: (AuthorizationFailed) The client does not have authorization.",
+            "(ResourceGroupNotFound) Resource group 'rg' could not be found.",
+            "az : The term 'az' is not recognized as a name of a cmdlet",
+            "{\n  \"error\": {\n    \"code\": \"Conflict\"\n  }\n}",
+            "{\"error\":{\"code\":\"Conflict\"}}",
+            "  \"provisioningState\": \"Failed\",",
+        ] {
+            let notes = coach_paste(&format!("PS C:\\> {GROUP}\n{output}"), GROUP, "");
+            assert!(notes.iter().any(|n| n.contains("printed an error")), "{output}: {notes:?}");
+        }
+    }
+
+    #[test]
+    fn success_with_empty_error_fields_is_approved() {
+        for output in [
+            "{\n  \"error\": null,\n  \"provisioningState\": \"Succeeded\"\n}",
+            "{\"name\":\"rg\",\"error\":null}",
+            "{\"errors\": [], \"failedCount\": 0}",
+        ] {
+            let notes = coach_paste(&format!("{GROUP}\n{output}"), GROUP, "hint");
+            assert!(notes.iter().any(|n| n.contains("matches this step")), "{output}: {notes:?}");
+        }
+    }
+
+    #[test]
+    fn error_words_inside_the_command_itself_are_ignored() {
+        let command = "az monitor activity-log list --query \"[?level=='Error']\"";
+        let notes = coach_paste(&format!("PS C:\\> {command}\n[]"), command, "");
+        assert!(notes.iter().any(|n| n.contains("matches this step")), "{notes:?}");
     }
 }

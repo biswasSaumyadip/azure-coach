@@ -7,9 +7,12 @@ mod glossary;
 mod mcq;
 mod model;
 mod progress;
+#[cfg(test)]
+mod snapshot;
 mod theme;
 mod ui;
 mod vars;
+mod widgets;
 
 use eframe::egui::ViewportBuilder;
 

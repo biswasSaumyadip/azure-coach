@@ -1,8 +1,10 @@
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
 use std::thread;
 
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, ScrollArea, Stroke, Ui,
+    self, Align, CollapsingHeader, CornerRadius, Frame, Layout, Margin, RichText, ScrollArea, Ui,
 };
 
 use crate::check::{self, CheckResult};
@@ -11,9 +13,10 @@ use crate::content;
 use crate::glossary;
 use crate::mcq;
 use crate::model::{pass_name, Course, Lesson, Mcq, Progress, Step, StepKind};
-use crate::progress;
-use crate::theme::{self, Palette};
+use crate::progress::{self, Loaded};
+use crate::theme::{self, Palette, RADIUS};
 use crate::vars;
+use crate::widgets::{self as w, Answer, LessonMark, Tone};
 
 const TEAM_QUESTIONS: &[&str] = &[
     "How do our pods get secrets: Key Vault CSI driver, Spring Cloud Azure Key Vault starter, or pipeline variables?",
@@ -50,7 +53,10 @@ const REFERENCE_LINKS: &[(&str, &str)] = &[
     ),
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// Shortest answer accepted for an "after the break" question.
+const MIN_ANSWER: usize = 12;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Screen {
     Home,
     Lesson,
@@ -70,180 +76,152 @@ struct QuizSession {
     choices: Vec<String>,
     answer: usize,
     finish_lesson: bool,
-    last_correct: Option<bool>,
+}
+
+struct Notice {
+    tone: Tone,
+    text: String,
+    /// Stays until dismissed. Other notices go away on the next screen change.
+    sticky: bool,
+}
+
+/// The place the current drafts were written for.
+#[derive(Clone)]
+struct DraftPlace {
+    pass: u8,
+    lesson: String,
+    step: usize,
+}
+
+impl DraftPlace {
+    fn note_key(&self) -> String {
+        format!("{}:{}", self.pass, self.lesson)
+    }
+
+    fn recall_key(&self) -> String {
+        format!("{}:{}:{}", self.pass, self.lesson, self.step)
+    }
+}
+
+/// The one thing the learner can do next on a step.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum NextAction {
+    RunCheck,
+    Checking,
+    Answer,
+    Continue,
 }
 
 pub struct CoachApp {
-    course: Option<Course>,
+    course: Option<Arc<Course>>,
     load_error: Option<String>,
     progress: Progress,
+    /// None keeps everything in memory.
+    save_path: Option<PathBuf>,
     screen: Screen,
     nav_stack: Vec<Screen>,
+    open_phase: Option<u8>,
     hint_open: bool,
     check: Option<CheckResult>,
+    check_arrived: bool,
     check_rx: Option<Receiver<CheckResult>>,
-    check_running: bool,
     leftovers: Option<CheckResult>,
     leftover_rx: Option<Receiver<CheckResult>>,
-    leftover_scanning: bool,
     tools: Option<CheckResult>,
     tools_rx: Option<Receiver<CheckResult>>,
-    tools_scanning: bool,
+    draft_place: Option<DraftPlace>,
     note_draft: String,
     recall_draft: String,
     paste_draft: String,
     coach_notes: Vec<String>,
     glossary_query: String,
-    status: String,
+    notice: Option<Notice>,
     quiz: Option<QuizSession>,
     pending_jump: Option<u8>,
 }
 
+// State and actions.
 impl CoachApp {
     pub fn new() -> Self {
-        let (course, load_error) = match content::load_course() {
-            Ok(c) => (Some(c), None),
+        let path = progress::progress_path();
+        let Loaded {
+            progress,
+            notice,
+            can_save,
+        } = progress::load_from(&path);
+        let mut app = Self::with(content::load_course(), progress, can_save.then_some(path));
+        app.notice = notice.map(|text| Notice {
+            tone: Tone::Warn,
+            text,
+            sticky: true,
+        });
+        app
+    }
+
+    fn with(course: Result<Course, String>, progress: Progress, save_path: Option<PathBuf>) -> Self {
+        let (course, load_error) = match course {
+            Ok(c) => (Some(Arc::new(c)), None),
             Err(e) => (None, Some(e)),
         };
-        let progress = progress::load();
-        Self {
+        let mut app = Self {
             course,
             load_error,
             progress,
+            save_path,
             screen: Screen::Home,
             nav_stack: Vec::new(),
+            open_phase: None,
             hint_open: false,
             check: None,
+            check_arrived: false,
             check_rx: None,
-            check_running: false,
             leftovers: None,
             leftover_rx: None,
-            leftover_scanning: false,
             tools: None,
             tools_rx: None,
-            tools_scanning: false,
+            draft_place: None,
             note_draft: String::new(),
             recall_draft: String::new(),
             paste_draft: String::new(),
             coach_notes: Vec::new(),
             glossary_query: String::new(),
-            status: String::new(),
+            notice: None,
             quiz: None,
             pending_jump: None,
+        };
+        app.open_phase = app.lesson().map(|l| l.phase);
+        app.load_drafts();
+        app
+    }
+
+    fn poll_jobs(&mut self, ctx: &egui::Context) {
+        if let Some(result) = poll(ctx, &mut self.check_rx, "Check stopped") {
+            self.check = Some(result);
+            self.check_arrived = true;
+        }
+        if let Some(result) = poll(ctx, &mut self.tools_rx, "Tool scan stopped") {
+            self.tools = Some(result);
+        }
+        if let Some(result) = poll(ctx, &mut self.leftover_rx, "Scan stopped") {
+            self.leftovers = Some(result);
         }
     }
 
     fn start_check(&mut self, check: String) {
-        if self.check_running {
-            return;
-        }
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            let _ = tx.send(check::run_check(&check));
-        });
-        self.check_rx = Some(rx);
-        self.check_running = true;
-        self.check = None;
-    }
-
-    fn poll_check(&mut self, ctx: &egui::Context) {
-        let Some(rx) = &self.check_rx else {
-            return;
-        };
-        match rx.try_recv() {
-            Ok(result) => {
-                self.check = Some(result);
-                self.check_rx = None;
-                self.check_running = false;
-            }
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint();
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.check = Some(CheckResult {
-                    ok: false,
-                    title: "Check stopped".into(),
-                    detail: "Azure CLI ended before the check finished. Try again.".into(),
-                });
-                self.check_rx = None;
-                self.check_running = false;
-            }
+        if self.check_rx.is_none() {
+            self.check = None;
+            self.check_rx = Some(run_in_background(move || check::run_check(&check)));
         }
     }
 
-    fn start_tool_scan(&mut self) {
-        if self.tools_scanning {
-            return;
-        }
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            let _ = tx.send(check::scan_tools());
-        });
-        self.tools_rx = Some(rx);
-        self.tools_scanning = true;
-        self.tools = None;
-    }
-
-    fn poll_tool_scan(&mut self, ctx: &egui::Context) {
-        let Some(rx) = &self.tools_rx else {
-            return;
-        };
-        match rx.try_recv() {
-            Ok(result) => {
-                self.tools = Some(result);
-                self.tools_rx = None;
-                self.tools_scanning = false;
-            }
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint();
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.tools = Some(CheckResult {
-                    ok: false,
-                    title: "Tool scan stopped".into(),
-                    detail: "The local tool check ended early. Try again.".into(),
-                });
-                self.tools_rx = None;
-                self.tools_scanning = false;
-            }
-        }
-    }
-
-    fn start_leftover_scan(&mut self) {
-        if self.leftover_scanning {
-            return;
-        }
-        let (tx, rx) = mpsc::channel();
-        thread::spawn(move || {
-            let _ = tx.send(check::scan_leftovers());
-        });
-        self.leftover_rx = Some(rx);
-        self.leftover_scanning = true;
-        self.leftovers = None;
-    }
-
-    fn poll_leftover_scan(&mut self, ctx: &egui::Context) {
-        let Some(rx) = &self.leftover_rx else {
-            return;
-        };
-        match rx.try_recv() {
-            Ok(result) => {
-                self.leftovers = Some(result);
-                self.leftover_rx = None;
-                self.leftover_scanning = false;
-            }
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint();
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.leftovers = Some(CheckResult {
-                    ok: false,
-                    title: "Scan stopped".into(),
-                    detail: "The leftover scan ended before Azure CLI returned. Try again.".into(),
-                });
-                self.leftover_rx = None;
-                self.leftover_scanning = false;
-            }
+    fn say(&mut self, tone: Tone, text: impl Into<String>) {
+        // Do not hide a save or recovery problem behind a routine message.
+        if !self.notice.as_ref().is_some_and(|n| n.sticky) {
+            self.notice = Some(Notice {
+                tone,
+                text: text.into(),
+                sticky: false,
+            });
         }
     }
 
@@ -255,29 +233,95 @@ impl CoachApp {
                 self.progress.current_step,
             );
         }
-        if let Err(e) = progress::save(&self.progress) {
-            self.status = format!("Could not save progress: {e}");
+        let Some(path) = &self.save_path else {
+            return;
+        };
+        if let Err(e) = progress::save_to(path, &self.progress) {
+            self.notice = Some(Notice {
+                tone: Tone::Bad,
+                text: format!("Could not save progress: {e}"),
+                sticky: true,
+            });
         }
     }
 
-    fn open_lesson(&mut self, id: &str) {
-        self.progress.current_lesson = id.to_string();
-        self.progress.current_step = self.progress.saved_step(self.progress.pass, id);
-        self.hint_open = false;
-        self.check = None;
-        self.check_running = false;
-        self.check_rx = None;
-        self.coach_notes.clear();
-        self.paste_draft.clear();
-        self.go_to(Screen::Lesson);
-        self.sync_note_draft();
+    /// Copy the open drafts into progress, under the place they were written for.
+    /// Returns true if anything changed.
+    fn stash_drafts(&mut self) -> bool {
+        let Some(place) = self.draft_place.clone() else {
+            return false;
+        };
+        let changed = |saved: &str, draft: &str| {
+            saved != draft && !(saved.is_empty() && draft.trim().is_empty())
+        };
+        let mut any = false;
+        let key = place.note_key();
+        if changed(self.progress.note(&key), &self.note_draft) {
+            self.progress.set_note(key, self.note_draft.clone());
+            any = true;
+        }
+        let key = place.recall_key();
+        if changed(self.progress.recall(&key), &self.recall_draft) {
+            self.progress.set_recall(key, self.recall_draft.clone());
+            any = true;
+        }
+        any
+    }
+
+    fn save_drafts(&mut self) {
+        if self.stash_drafts() {
+            self.persist();
+        }
+    }
+
+    fn load_drafts(&mut self) {
+        let place = DraftPlace {
+            pass: self.progress.pass,
+            lesson: self.progress.current_lesson.clone(),
+            step: self.progress.current_step,
+        };
+        self.note_draft = self.progress.note(&place.note_key()).to_string();
+        self.recall_draft = self.progress.recall(&place.recall_key()).to_string();
+        self.draft_place = Some(place);
+    }
+
+    /// The only way to change pass, lesson or step. Saves drafts first, and drops
+    /// a running check so its result cannot land on another step.
+    fn move_to(&mut self, pass: u8, lesson: &str, step: usize) {
+        self.stash_drafts();
+        let here = (self.progress.pass, self.progress.current_lesson.as_str(), self.progress.current_step);
+        if here != (pass, lesson, step) {
+            self.progress.pass = pass;
+            self.progress.current_lesson = lesson.to_string();
+            self.progress.current_step = step;
+            self.reset_step();
+            self.open_phase = self.lesson().map(|l| l.phase);
+        }
+        self.load_drafts();
         self.persist();
     }
 
+    fn reset_step(&mut self) {
+        self.hint_open = false;
+        self.check = None;
+        self.check_arrived = false;
+        self.check_rx = None;
+        self.coach_notes.clear();
+        self.paste_draft.clear();
+    }
+
+    fn open_lesson(&mut self, id: &str) {
+        let pass = self.progress.pass;
+        self.move_to(pass, id, self.progress.saved_step(pass, id));
+        self.go_to(Screen::Lesson);
+    }
+
     fn go_to(&mut self, screen: Screen) {
+        self.save_drafts();
         if self.screen == screen {
             return;
         }
+        self.clear_passing_notice();
         self.nav_stack.push(self.screen);
         if self.nav_stack.len() > 24 {
             self.nav_stack.remove(0);
@@ -286,32 +330,37 @@ impl CoachApp {
     }
 
     fn go_back(&mut self) {
+        self.save_drafts();
+        if self.quiz.is_none() {
+            // A finished quiz has nothing to go back to.
+            self.nav_stack.retain(|s| *s != Screen::Quiz);
+        }
         if let Some(prev) = self.nav_stack.pop() {
+            self.clear_passing_notice();
             self.screen = prev;
-            if prev == Screen::Lesson {
-                self.sync_note_draft();
-            }
         }
     }
 
-    fn can_go_back(&self) -> bool {
-        !self.nav_stack.is_empty()
-    }
-
-    fn back_label(&self) -> String {
-        match self.nav_stack.last().copied() {
-            Some(Screen::Lesson) => "Back to lesson".into(),
-            Some(Screen::Home) => "Back to Home".into(),
-            Some(Screen::Glossary) => "Back to glossary".into(),
-            Some(Screen::Journal) => "Back to notes".into(),
-            Some(Screen::Refs) => "Back to references".into(),
-            Some(Screen::Cost) => "Back to leftover scan".into(),
-            Some(Screen::Quiz) => "Back to quiz".into(),
-            None => "Back".into(),
+    fn clear_passing_notice(&mut self) {
+        if self.notice.as_ref().is_some_and(|n| !n.sticky) {
+            self.notice = None;
         }
     }
 
-    fn lesson<'a>(&'a self) -> Option<&'a Lesson> {
+    fn back_label(&self) -> &'static str {
+        match self.nav_stack.last() {
+            Some(Screen::Lesson) => "Back to lesson",
+            Some(Screen::Home) => "Back to Home",
+            Some(Screen::Glossary) => "Back to glossary",
+            Some(Screen::Journal) => "Back to notes",
+            Some(Screen::Refs) => "Back to references",
+            Some(Screen::Cost) => "Back to leftover scan",
+            Some(Screen::Quiz) if self.quiz.is_some() => "Back to quiz",
+            _ => "Back",
+        }
+    }
+
+    fn lesson(&self) -> Option<&Lesson> {
         let course = self.course.as_ref()?;
         course
             .lessons
@@ -320,14 +369,8 @@ impl CoachApp {
             .or_else(|| course.lessons.first())
     }
 
-    fn lesson_unlocked(&self, lesson: &Lesson) -> bool {
-        let Some(course) = &self.course else {
-            return false;
-        };
-        lesson_is_unlocked(course, &self.progress, lesson)
-    }
-
     fn start_from_phase(&mut self, phase: u8) {
+        self.pending_jump = None;
         let Some(course) = self.course.clone() else {
             return;
         };
@@ -336,867 +379,104 @@ impl CoachApp {
         };
         for lesson in course.lessons.iter().filter(|lesson| lesson.phase < phase) {
             let key = Progress::done_key(self.progress.pass, &lesson.id);
-            if !self.progress.completed.iter().any(|done| done == &key) {
+            if !self.progress.completed.contains(&key) {
                 self.progress.completed.push(key);
                 self.progress.xp = self.progress.xp.saturating_add(lesson.xp);
             }
             self.award_phase_badge(lesson.phase);
         }
-        self.progress.current_lesson = first.id.clone();
-        self.progress.current_step = 0;
-        self.progress
-            .set_saved_step(self.progress.pass, &first.id, 0);
-        self.hint_open = false;
-        self.check = None;
-        self.pending_jump = None;
+        self.move_to(self.progress.pass, &first.id, 0);
         self.go_to(Screen::Lesson);
-        self.status = format!(
-            "Started at Phase {phase}. Earlier lessons are marked done for this pass."
+        self.say(
+            Tone::Info,
+            format!("Started at Phase {phase}. Earlier lessons are marked done for this pass."),
         );
-        self.sync_note_draft();
-        self.persist();
     }
 
     fn pass_complete(&self, pass: u8) -> bool {
-        let Some(course) = &self.course else {
-            return false;
-        };
-        course
-            .lessons
-            .iter()
-            .filter(|l| l.must_do && !l.optional)
-            .all(|l| self.progress.is_done(pass, &l.id))
-    }
-}
-
-impl eframe::App for CoachApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll_leftover_scan(ctx);
-        self.poll_check(ctx);
-        self.poll_tool_scan(ctx);
-        if ctx.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft)) {
-            self.go_back();
-        }
-        let p = theme::palette();
-        egui::TopBottomPanel::top("top")
-            .frame(
-                Frame::new()
-                    .fill(p.card)
-                    .stroke(Stroke::new(1.0_f32, p.line))
-                    .inner_margin(Margin::symmetric(18, 12)),
-            )
-            .show(ctx, |ui| self.top_bar(ui, p));
-
-        egui::SidePanel::left("nav")
-            .resizable(true)
-            .default_width(292.0)
-            .width_range(250.0..=360.0)
-            .frame(
-                Frame::new()
-                    .fill(p.card)
-                    .stroke(Stroke::new(1.0_f32, p.line))
-                    .inner_margin(Margin::same(14)),
-            )
-            .show(ctx, |ui| self.nav(ui, p));
-
-        egui::SidePanel::right("side")
-            .resizable(true)
-            .default_width(268.0)
-            .width_range(230.0..=340.0)
-            .frame(
-                Frame::new()
-                    .fill(p.card)
-                    .stroke(Stroke::new(1.0_f32, p.line))
-                    .inner_margin(Margin::same(14)),
-            )
-            .show(ctx, |ui| {
-                ScrollArea::vertical().show(ui, |ui| self.side(ui, p));
-            });
-
-        egui::CentralPanel::default()
-            .frame(Frame::new().fill(p.bg).inner_margin(Margin::symmetric(22, 18)))
-            .show(ctx, |ui| match self.screen {
-                Screen::Home => self.home(ui, p),
-                Screen::Lesson => self.lesson_view(ui, p),
-                Screen::Quiz => self.quiz_view(ui, p),
-                Screen::Cost => self.cost(ui, p),
-                Screen::Journal => self.journal(ui, p),
-                Screen::Refs => self.refs(ui, p),
-                Screen::Glossary => self.glossary_view(ui, p),
-            });
-        self.jump_confirm(ctx, p);
-    }
-}
-
-impl CoachApp {
-    fn top_bar(&mut self, ui: &mut Ui, p: Palette) {
-        ui.horizontal(|ui| {
-            if self.can_go_back() {
-                if ghost_button(ui, p, &self.back_label())
-                    .on_hover_text("Alt+Left also goes back.")
-                    .clicked()
-                {
-                    self.go_back();
-                }
-                ui.add_space(8.0);
-            }
-            ui.label(RichText::new("Azure Coach").strong().size(20.0).color(p.accent));
-            ui.label(
-                RichText::new("Hands first. Break it. Then name what happened.")
-                    .color(p.muted)
-                    .size(13.0),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                stat_chip(ui, p, &format!("quiz {}", self.progress.mcq_streak));
-                stat_chip(ui, p, &format!("streak {}", self.progress.streak));
-                stat_chip(ui, p, &format!("{} XP", self.progress.xp));
-                stat_chip(
-                    ui,
-                    p,
-                    &format!("Pass {} · {}", self.progress.pass, pass_name(self.progress.pass)),
-                );
-            });
-        });
-    }
-
-    fn nav(&mut self, ui: &mut Ui, p: Palette) {
-        ui.label(RichText::new("Navigate").small().color(p.muted));
-        ui.add_space(6.0);
-        if nav_item(ui, p, self.screen == Screen::Home, "Home") {
-            self.go_to(Screen::Home);
-        }
-        let quiz_selected =
-            self.screen == Screen::Quiz && self.quiz.as_ref().map(|q| !q.finish_lesson).unwrap_or(false);
-        if nav_item(ui, p, quiz_selected, "Quiz") {
-            self.start_practice_quiz();
-        }
-        if nav_item(ui, p, self.screen == Screen::Cost, "Leftover scan") {
-            self.go_to(Screen::Cost);
-        }
-        if nav_item(ui, p, self.screen == Screen::Journal, "Notes") {
-            self.go_to(Screen::Journal);
-        }
-        if nav_item(ui, p, self.screen == Screen::Refs, "References") {
-            self.go_to(Screen::Refs);
-        }
-        if nav_item(ui, p, self.screen == Screen::Glossary, "Glossary") {
-            self.go_to(Screen::Glossary);
-        }
-        ui.add_space(10.0);
-        ui.separator();
-        ui.add_space(6.0);
-        ui.label(RichText::new("Lessons").small().color(p.muted));
-        let Some(course) = self.course.clone() else {
-            ui.label(RichText::new("Course failed to load").color(p.danger));
-            return;
-        };
-        ScrollArea::vertical().show(ui, |ui| {
-            for phase in &course.phases {
-                ui.add_space(8.0);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("Phase {}  {}", phase.id, phase.title))
-                            .small()
-                            .color(p.muted),
-                    )
-                    .wrap(),
-                );
-                for lesson in course.lessons.iter().filter(|l| l.phase == phase.id) {
-                    let done = self.progress.is_done(self.progress.pass, &lesson.id);
-                    let unlocked = self.lesson_unlocked(lesson);
-                    let current = self.screen == Screen::Lesson && self.progress.current_lesson == lesson.id;
-                    let (mark, mark_color) = if done {
-                        ('\u{E73E}', p.ok)
-                    } else if unlocked {
-                        ('\u{E76C}', p.accent)
-                    } else {
-                        ('\u{E72E}', p.muted)
-                    };
-                    let label = format!("{}  {}", lesson.id, lesson.title);
-                    if lesson_row(ui, current, unlocked, mark, mark_color, &label, p) {
-                        self.open_lesson(&lesson.id);
-                    }
-                }
-            }
-        });
-    }
-
-    fn side(&mut self, ui: &mut Ui, p: Palette) {
-        section_label(ui, p, "This pass");
-        ui.label(RichText::new(pass_name(self.progress.pass)).strong().color(p.accent));
-        ui.label(
-            RichText::new(match self.progress.pass {
-                1 => "Commands are shown. Learn the platform.",
-                2 => "Mission first. Hint if you stall.",
-                _ => "Mission only. Write the commands yourself.",
-            })
-            .color(p.muted)
-            .small(),
-        );
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            for pass in 1..=3 {
-                let enabled = pass == 1 || self.pass_complete(pass - 1) || self.progress.pass >= pass;
-                ui.add_enabled_ui(enabled, |ui| {
-                    let selected = self.progress.pass == pass;
-                    let label = RichText::new(format!("Pass {pass}")).color(if selected {
-                        p.on_accent
-                    } else {
-                        p.text
-                    });
-                    let button = if selected {
-                        egui::Button::new(label).fill(p.accent)
-                    } else {
-                        egui::Button::new(label).fill(p.raised)
-                    };
-                    if ui.add(button).clicked() {
-                        self.progress.pass = pass;
-                        self.progress.current_step = 0;
-                        self.hint_open = false;
-                        self.persist();
-                    }
-                });
-            }
-        });
-        ui.add_space(12.0);
-        section_label(ui, p, "Lab variables");
-        ui.label(
-            RichText::new("Keep one PowerShell window. Hover a name for the meaning.")
-                .color(p.muted)
-                .small(),
-        );
-        ui.add_space(6.0);
-        if let Some(lesson) = self.lesson() {
-            let vars = vars::vars_for_lesson(lesson);
-            if vars.is_empty() {
-                ui.label(RichText::new("This lesson needs no saved variables.").color(p.muted).small());
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    for var in vars {
-                        chip(ui, p, &format!("${}", var.name)).on_hover_text(var.meaning);
-                    }
-                });
-            }
-        } else {
-            ui.label(RichText::new("Open a lesson to see its variables.").color(p.muted).small());
-        }
-        ui.add_space(12.0);
-        section_label(ui, p, "Quiz");
-        let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
-        ui.label(
-            RichText::new(format!(
-                "{} · quiz streak {}",
-                mcq::difficulty_name(level),
-                self.progress.mcq_streak
-            ))
-            .color(p.accent),
-        );
-        ui.label(
-            RichText::new("One check at the end of each phase.")
-                .color(p.muted)
-                .small(),
-        );
-        ui.label(
-            RichText::new(format!(
-                "{} / {} correct",
-                self.progress.mcq_correct, self.progress.mcq_answered
-            ))
-            .color(p.muted)
-            .small(),
-        );
-        ui.add_space(12.0);
-        section_label(ui, p, "Badges");
-        if self.progress.badges.is_empty() {
-            ui.label(RichText::new("Finish a phase to earn one.").color(p.muted).small());
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                for b in &self.progress.badges {
-                    chip(ui, p, b);
-                }
-            });
-        }
-        ui.add_space(12.0);
-        section_label(ui, p, "Roadmap");
-        ui.label(
-            RichText::new("The original markdown is unchanged. Follow that file if you prefer it.")
-                .color(p.muted)
-                .small(),
-        );
-        if !self.status.is_empty() {
-            ui.add_space(8.0);
-            ui.label(RichText::new(&self.status).color(p.warn).small());
-        }
-    }
-
-    fn home(&mut self, ui: &mut Ui, p: Palette) {
-        if let Some(err) = &self.load_error {
-            ui.colored_label(p.danger, err);
-            return;
-        }
-        let Some(course) = self.course.clone() else {
-            return;
-        };
-        ScrollArea::vertical().show(ui, |ui| {
-        page_title(ui, p, &course.title, "You type every az command in PowerShell. The coach waits, checks read-only, then explains.");
-        let done = course
-            .lessons
-            .iter()
-            .filter(|l| self.progress.is_done(self.progress.pass, &l.id))
-            .count();
-        card(ui, p, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Pass {} progress", self.progress.pass)).strong());
-                ui.label(
-                    RichText::new(format!("{done} of {} lessons", course.lessons.len())).color(p.muted),
-                );
-            });
-            ui.add_space(6.0);
-            progress_bar(ui, p, done as f32 / course.lessons.len().max(1) as f32);
-            if let Some(lesson) = self.lesson() {
-                ui.add_space(8.0);
-                ui.label(
-                    RichText::new(format!("Next up: Lesson {}  {}", lesson.id, lesson.title))
-                        .color(p.accent),
-                );
-            }
-            ui.add_space(10.0);
-            if primary_button(ui, p, "Continue").clicked() {
-                let id = self
-                    .lesson()
-                    .map(|l| l.id.clone())
-                    .or_else(|| course.lessons.first().map(|l| l.id.clone()));
-                if let Some(id) = id {
-                    self.open_lesson(&id);
-                }
-            }
-        });
-        ui.add_space(12.0);
-        card(ui, p, |ui| {
-            ui.label(RichText::new("How a lesson works").strong());
-            ui.label("Mission, lab in PowerShell, break it, look, short explanation, then tear down when the phase says so. One MCQ at the end of the phase.");
-            ui.label(
-                RichText::new("Keep one PowerShell window so $RG stays alive. Glossary and lab variables stay one click away. Use Back to return to the lesson.")
-                    .color(p.muted)
-                    .small(),
-            );
-        });
-        ui.add_space(12.0);
-        card(ui, p, |ui| {
-            ui.label(RichText::new("Lab tools").strong());
-            ui.label(
-                RichText::new("Checks whether az, Docker, kubectl, Helm, and the MySQL client are on PATH. It does not install anything.")
-                    .color(p.muted)
-                    .small(),
-            );
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(!self.tools_scanning, |ui| {
-                    if ui.button("Check tools").clicked() {
-                        self.start_tool_scan();
-                    }
-                });
-                if self.tools_scanning {
-                    ui.spinner();
-                    ui.label(RichText::new("Looking for local tools…").color(p.muted));
-                }
-            });
-            if let Some(r) = &self.tools {
-                ui.label(RichText::new(&r.title).color(if r.ok { p.ok } else { p.warn }));
-                ui.label(&r.detail);
-            }
-        });
-        ui.add_space(16.0);
-        card(ui, p, |ui| {
-            ui.label(RichText::new("Already finished earlier phases?").strong());
-            ui.label(
-                RichText::new("Start at a later phase. Lessons before it are marked done for this pass. Use this only if you already did those labs.")
-                    .color(p.muted)
-                    .small(),
-            );
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                for phase in course.phases.iter().filter(|phase| phase.id > 0) {
-                    if ui.button(format!("Phase {}", phase.id)).clicked() {
-                        self.pending_jump = Some(phase.id);
-                    }
-                }
-            });
-        });
-        ui.add_space(16.0);
-        ui.label(RichText::new("Phases").strong().size(18.0));
-        ui.add_space(8.0);
-        for phase in &course.phases {
-            let total = course.lessons.iter().filter(|l| l.phase == phase.id).count();
-            let n = course
+        self.course.as_ref().is_some_and(|course| {
+            course
                 .lessons
                 .iter()
-                .filter(|l| l.phase == phase.id && self.progress.is_done(self.progress.pass, &l.id))
-                .count();
-            card(ui, p, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!("Phase {}  {}", phase.id, phase.title))
-                            .strong()
-                            .color(p.accent),
-                    );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new(format!("{n}/{total}  ·  {}", phase.hours)).color(p.muted));
-                    });
-                });
-                ui.add_space(4.0);
-                progress_bar(ui, p, n as f32 / total.max(1) as f32);
-                ui.add_space(6.0);
-                ui.label(&phase.goal);
-                ui.label(RichText::new(&phase.why).color(p.muted).small());
-            });
-            ui.add_space(8.0);
-        }
-        });
-    }
-
-    fn cost(&mut self, ui: &mut Ui, p: Palette) {
-        page_title(
-            ui,
-            p,
-            "Leftover scan",
-            "Read-only. Lists groups and resources, and flags AKS, MySQL, VMs, and private endpoints.",
-        );
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(!self.leftover_scanning, |ui| {
-                if ui.button("Scan subscription").clicked() {
-                    self.start_leftover_scan();
-                }
-            });
-            if self.leftover_scanning {
-                ui.spinner();
-                ui.label(RichText::new("Scanning subscription…").color(p.muted));
-            }
-        });
-        if self.leftover_scanning {
-            ui.add_space(8.0);
-            card(ui, p, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Asking Azure for resource groups. The window stays usable while this runs.");
-                });
-            });
-        }
-        if let Some(r) = &self.leftovers {
-            ui.add_space(8.0);
-            card(ui, p, |ui| {
-                ui.label(RichText::new(&r.title).strong().color(if r.ok { p.ok } else { p.danger }));
-                ui.label(&r.detail);
-            });
-        }
-    }
-
-    fn lesson_view(&mut self, ui: &mut Ui, p: Palette) {
-        let Some(lesson) = self.lesson().cloned() else {
-            ui.label("No lesson loaded.");
-            return;
-        };
-        if lesson.steps.is_empty() {
-            ui.label("This lesson has no steps.");
-            return;
-        }
-        let step_i = self.progress.current_step.min(lesson.steps.len() - 1);
-        let step = lesson.steps[step_i].clone();
-
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("Lesson {}  ·  {}", lesson.id, lesson.title))
-                    .strong()
-                    .size(22.0),
-            );
-            if lesson.optional {
-                ui.label(RichText::new("optional").color(p.warn).small());
-            }
-        });
-        ui.horizontal(|ui| {
-            chip(ui, p, step.kind.label());
-            ui.label(
-                RichText::new(format!("Step {} of {}", step_i + 1, lesson.steps.len())).color(p.muted),
-            );
-        });
-        ui.add_space(6.0);
-        progress_bar(
-            ui,
-            p,
-            (step_i + 1) as f32 / lesson.steps.len().max(1) as f32,
-        );
-        ui.label(RichText::new(&lesson.roadmap_heading).color(p.muted).small());
-        ui.add_space(10.0);
-
-        ScrollArea::vertical().show(ui, |ui| {
-            card(ui, p, |ui| {
-                ui.label(RichText::new(&step.title).strong().size(17.0));
-                ui.add_space(4.0);
-                let body = step_body(&step, self.progress.pass);
-                if !body.is_empty() {
-                    ui.label(body);
-                }
-                if !step.explain.is_empty() {
-                    ui.add_space(6.0);
-                    ui.label(&step.explain);
-                }
-                if !step.stack.is_empty() && matches!(step.kind, StepKind::Explain | StepKind::Mission)
-                {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(format!("Your stack: {}", step.stack)).color(p.muted));
-                }
-                if self.progress.pass >= 2 && step.kind == StepKind::Explain {
-                    let depth = if !step.depth.is_empty() {
-                        step.depth.clone()
-                    } else {
-                        self.course
-                            .as_ref()
-                            .and_then(|c| c.phase_meta(lesson.phase))
-                            .map(|m| m.why.clone())
-                            .unwrap_or_default()
-                    };
-                    if !depth.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(depth).color(p.accent));
-                    }
-                }
-                if self.progress.pass >= 3
-                    && self.is_phase_checkpoint(&lesson)
-                    && step_i + 1 >= lesson.steps.len()
-                {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Questions to ask your team").strong());
-                    for q in TEAM_QUESTIONS {
-                        ui.label(format!("· {q}"));
-                    }
-                }
-
-                if step.kind == StepKind::Mission && self.progress.pass == 1 {
-                    let commands: Vec<String> = lesson
-                        .steps
-                        .iter()
-                        .filter(|s| !s.command.is_empty())
-                        .map(|s| s.command.clone())
-                        .collect();
-                    if !commands.is_empty() {
-                        ui.add_space(8.0);
-                        ui.label(RichText::new("Commands for this lesson").strong());
-                        ui.label(
-                            RichText::new("Pass 1 shows them here and again on each lab step.")
-                                .color(p.muted)
-                                .small(),
-                        );
-                        for command in commands {
-                            ui.add_space(6.0);
-                            command_block(ui, p, &command);
-                        }
-                    }
-                }
-
-                let show_command = should_show_command(self.progress.pass, self.hint_open, &step);
-                if !step.command.is_empty() {
-                    ui.add_space(8.0);
-                    if show_command {
-                        if self.progress.pass >= 2 && !step.hint.is_empty() {
-                            ui.label(RichText::new(&step.hint).color(p.muted).small());
-                        }
-                        command_block(ui, p, &step.command);
-                    } else if ui.button("Hint: show the command").clicked() {
-                        self.hint_open = true;
-                        if self.progress.pass == 3 {
-                            self.progress.xp = self.progress.xp.saturating_sub(2);
-                        }
-                        self.progress.hints_used = self.progress.hints_used.saturating_add(1);
-                        self.persist();
-                    } else {
-                        ui.label(
-                            RichText::new("Try it from the mission first. Hint is there if you stall.")
-                                .color(p.muted)
-                                .small(),
-                        );
-                    }
-                }
-
-                if !step.look_for.is_empty() {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Look for").strong());
-                    for item in &step.look_for {
-                        ui.label(format!("· {item}"));
-                    }
-                }
-
-                if !step.question.is_empty()
-                    && matches!(step.kind, StepKind::Question | StepKind::Break)
-                {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new(&step.question).color(p.warn));
-                    ui.label(
-                        RichText::new("Write the answer in your own words before you continue.")
-                            .color(p.muted)
-                            .small(),
-                    );
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.recall_draft)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(4),
-                    );
-                }
-
-                if matches!(
-                    step.kind,
-                    StepKind::Lab | StepKind::Break | StepKind::Look | StepKind::Teardown
-                ) {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("Paste what you ran").strong());
-                    ui.label(
-                        RichText::new("Optional. Paste the command and the PowerShell output. Azure Coach comments on traps. It does not watch the terminal.")
-                            .color(p.muted)
-                            .small(),
-                    );
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.paste_draft)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(4),
-                    );
-                    if ui.button("Coach this paste").clicked() {
-                        self.coach_notes = coach::coach_paste(
-                            &self.paste_draft,
-                            &step.command,
-                            &step.fail_hint,
-                        );
-                    }
-                    for note in &self.coach_notes {
-                        ui.label(RichText::new(note).color(p.warn));
-                    }
-                }
-
-                let last_step = step_i + 1 >= lesson.steps.len();
-                let show_notes = step.kind == StepKind::Notes
-                    || (last_step && !lesson.steps.iter().any(|s| s.kind == StepKind::Notes));
-                if show_notes {
-                    ui.add_space(8.0);
-                    if self.progress.pass >= 2 {
-                        let prev_key = format!("{}:{}", self.progress.pass - 1, lesson.id);
-                        let prev = self.progress.note(&prev_key).to_string();
-                        if !prev.is_empty() {
-                            ui.label(RichText::new("Your previous pass").color(p.muted).small());
-                            ui.label(prev);
-                            ui.add_space(6.0);
-                        }
-                    }
-                    let drawing = step.kind == StepKind::Notes
-                        && (step.title.to_ascii_lowercase().contains("draw")
-                            || step.body.to_ascii_lowercase().contains("draw"));
-                    if drawing {
-                        ui.label("Type the boxes and arrows here. Paper is fine too; this box keeps your copy.");
-                    } else {
-                        ui.label("Write what you created, what broke, and what surprised you.");
-                    }
-                    ui.add(
-                        egui::TextEdit::multiline(&mut self.note_draft)
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(8),
-                    );
-                }
-
-                if step.kind == StepKind::Read {
-                    ui.add_space(6.0);
-                    for link in &step.links {
-                        ui.hyperlink_to(&link.label, &link.url);
-                    }
-                }
-
-                if step.kind == StepKind::Teardown {
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new("You run the delete. Azure Coach will not delete resources for you.")
-                            .color(p.warn),
-                    );
-                }
-
-                let mut hay = format!("{} {} {}", step.title, step_body(&step, self.progress.pass), step.command);
-                hay.push(' ');
-                hay.push_str(&step.hint);
-                let words = glossary::terms_in(&hay);
-                if !words.is_empty() {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new("Words on this step").strong());
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        for term in words.into_iter().take(6) {
-                            chip(ui, p, term.name).on_hover_text(term.meaning);
-                        }
-                    });
-                    ui.add_space(6.0);
-                    if ghost_button(ui, p, "Open glossary").clicked() {
-                        self.go_to(Screen::Glossary);
-                    }
-                }
-            });
-
-            if self.check_running {
-                ui.add_space(8.0);
-                card(ui, p, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Asking Azure. The window stays usable while this runs.");
-                    });
-                });
-            }
-            if let Some(result) = &self.check {
-                ui.add_space(8.0);
-                card(ui, p, |ui| {
-                    ui.label(
-                        RichText::new(&result.title)
-                            .strong()
-                            .color(if result.ok { p.ok } else { p.danger }),
-                    );
-                    ui.label(&result.detail);
-                    if !result.ok && !step.fail_hint.is_empty() {
-                        ui.label(RichText::new(&step.fail_hint).color(p.warn));
-                    }
-                });
-            }
-        });
-
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(step_i > 0, egui::Button::new("Previous step"))
-                .clicked()
-            {
-                self.progress.current_step = step_i - 1;
-                self.hint_open = false;
-                self.check = None;
-                self.coach_notes.clear();
-                self.sync_note_draft();
-                self.persist();
-            }
-
-            let needs_check = matches!(
-                step.kind,
-                StepKind::Lab | StepKind::Break | StepKind::Check | StepKind::Teardown
-            ) && !step.check.is_empty();
-
-            if needs_check {
-                ui.add_enabled_ui(!self.check_running, |ui| {
-                    if ui.button("I ran it — check").clicked() {
-                        self.start_check(step.check.clone());
-                    }
-                });
-            }
-
-            let check_ok = if needs_check {
-                self.check.as_ref().map(|c| c.ok).unwrap_or(false)
-                    || step.check == "self"
-                    || step.check == "self_attest"
-            } else {
-                true
-            };
-            let needs_recall = !step.question.is_empty()
-                && matches!(step.kind, StepKind::Question | StepKind::Break);
-            let recall_ok = !needs_recall || self.recall_draft.trim().len() >= 12;
-            let can_advance = check_ok && recall_ok && !self.check_running;
-
-            let last = step_i + 1 >= lesson.steps.len();
-            let phase_check = last && self.is_phase_checkpoint(&lesson);
-            let next_label = if phase_check {
-                "Phase check"
-            } else if last {
-                "Finish lesson"
-            } else {
-                "Next"
-            };
-            if ui
-                .add_enabled(
-                    can_advance,
-                    egui::Button::new(RichText::new(next_label).color(p.on_accent).strong())
-                        .fill(p.accent),
-                )
-                .clicked()
-            {
-                if needs_recall {
-                    let key = format!("{}:{}:{}", self.progress.pass, lesson.id, step_i);
-                    self.progress.set_recall(key, self.recall_draft.clone());
-                }
-                let show_notes = step.kind == StepKind::Notes
-                    || (last && !lesson.steps.iter().any(|s| s.kind == StepKind::Notes));
-                if show_notes {
-                    let key = format!("{}:{}", self.progress.pass, lesson.id);
-                    self.progress.set_note(key, self.note_draft.clone());
-                }
-                if phase_check {
-                    self.start_phase_quiz(&lesson);
-                } else if last {
-                    self.finish_lesson(&lesson);
-                } else {
-                    self.progress.current_step = step_i + 1;
-                    self.hint_open = false;
-                    self.check = None;
-                    self.coach_notes.clear();
-                    self.paste_draft.clear();
-                    self.sync_note_draft();
-                    self.persist();
-                }
-            }
-        });
+                .filter(|l| l.must_do && !l.optional)
+                .all(|l| self.progress.is_done(pass, &l.id))
+        })
     }
 
     fn is_phase_checkpoint(&self, lesson: &Lesson) -> bool {
+        self.course.as_ref().is_some_and(|course| {
+            course
+                .lessons
+                .iter()
+                .rfind(|l| l.phase == lesson.phase)
+                .is_some_and(|l| l.id == lesson.id)
+        })
+    }
+
+    /// Every lesson in the phases finished on this pass.
+    fn practice_lessons(&self) -> Vec<String> {
         let Some(course) = &self.course else {
-            return false;
+            return Vec::new();
         };
+        let finished: Vec<u8> = course
+            .lessons
+            .iter()
+            .filter(|l| self.is_phase_checkpoint(l) && self.progress.is_done(self.progress.pass, &l.id))
+            .map(|l| l.phase)
+            .collect();
         course
             .lessons
             .iter()
-            .filter(|l| l.phase == lesson.phase)
-            .last()
-            .map(|l| l.id == lesson.id)
-            .unwrap_or(false)
+            .filter(|l| finished.contains(&l.phase))
+            .map(|l| l.id.clone())
+            .collect()
+    }
+
+    fn pick_questions(&self, lesson_ids: &[String], count: usize) -> Vec<Mcq> {
+        let Some(course) = &self.course else {
+            return Vec::new();
+        };
+        let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
+        // The answer count moves on with every question, so the next quiz differs.
+        let seed = mcq::seed_for(
+            &format!("{}:{}", self.progress.pass, lesson_ids.join(",")),
+            self.progress.mcq_answered,
+        );
+        mcq::pick_review(&course.mcqs, lesson_ids, level, count, seed)
     }
 
     fn start_phase_quiz(&mut self, lesson: &Lesson) {
-        let Some(course) = &self.course else {
-            self.finish_lesson(lesson);
-            return;
-        };
-        let phase_ids: Vec<String> = course
-            .lessons
+        let phase_ids: Vec<String> = self
+            .course
             .iter()
+            .flat_map(|c| &c.lessons)
             .filter(|l| l.phase == lesson.phase)
             .map(|l| l.id.clone())
             .collect();
-        let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
-        let questions = mcq::pick_review(&course.mcqs, &phase_ids, level, 1);
+        let questions = self.pick_questions(&phase_ids, 1);
         if questions.is_empty() {
             self.finish_lesson(lesson);
             return;
         }
         self.quiz = Some(Self::session(lesson.id.clone(), questions, true, self.progress.mcq_streak));
         self.go_to(Screen::Quiz);
-        self.status = format!(
-            "One check for phase {}. Difficulty follows your streaks.",
-            lesson.phase
-        );
     }
 
-    fn start_practice_quiz(&mut self) {
-        let Some(course) = &self.course else {
-            return;
-        };
-        let done: Vec<String> = course
-            .lessons
-            .iter()
-            .filter(|l| self.is_phase_checkpoint(l) && self.progress.is_done(self.progress.pass, &l.id))
-            .map(|l| l.id.clone())
-            .collect();
-        if done.is_empty() {
-            self.status = "Finish a phase first. The check comes after the labs.".into();
-            self.go_to(Screen::Home);
+    fn open_practice_quiz(&mut self) {
+        // Return to a quiz that is already open instead of replacing it.
+        if self.quiz.is_some() {
+            self.go_to(Screen::Quiz);
             return;
         }
-        let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
-        let questions = mcq::pick_review(&course.mcqs, &done, level, 3);
+        let lessons = self.practice_lessons();
+        if lessons.is_empty() {
+            self.go_to(Screen::Home);
+            self.say(Tone::Info, "Finish a phase first. The quiz covers what you have built.");
+            return;
+        }
+        let questions = self.pick_questions(&lessons, 3);
         if questions.is_empty() {
-            self.status = "No quiz questions loaded.".into();
+            self.say(Tone::Warn, "No quiz questions loaded.");
             return;
         }
         self.quiz = Some(Self::session(String::new(), questions, false, self.progress.mcq_streak));
@@ -1204,8 +484,8 @@ impl CoachApp {
     }
 
     fn session(lesson_id: String, questions: Vec<Mcq>, finish_lesson: bool, streak: u32) -> QuizSession {
-        let first = questions[0].clone();
-        let (choices, answer) = mcq::shuffled(&first, mcq::seed_for(&first.prompt, streak));
+        let first = &questions[0];
+        let (choices, answer) = mcq::shuffled(first, mcq::seed_for(&first.prompt, streak));
         QuizSession {
             lesson_id,
             questions,
@@ -1215,7 +495,6 @@ impl CoachApp {
             choices,
             answer,
             finish_lesson,
-            last_correct: None,
         }
     }
 
@@ -1229,17 +508,16 @@ impl CoachApp {
         if quiz.revealed {
             return;
         }
-        let correct = selected == quiz.answer;
         quiz.revealed = true;
-        quiz.last_correct = Some(correct);
-        self.progress.mcq_answered = self.progress.mcq_answered.saturating_add(1);
-        if correct {
-            self.progress.mcq_correct = self.progress.mcq_correct.saturating_add(1);
-            self.progress.mcq_streak = self.progress.mcq_streak.saturating_add(1);
-            self.progress.mcq_best_streak = self.progress.mcq_best_streak.max(self.progress.mcq_streak);
-            self.progress.xp = self.progress.xp.saturating_add(5);
+        let progress = &mut self.progress;
+        progress.mcq_answered = progress.mcq_answered.saturating_add(1);
+        if selected == quiz.answer {
+            progress.mcq_correct = progress.mcq_correct.saturating_add(1);
+            progress.mcq_streak = progress.mcq_streak.saturating_add(1);
+            progress.mcq_best_streak = progress.mcq_best_streak.max(progress.mcq_streak);
+            progress.xp = progress.xp.saturating_add(5);
         } else {
-            self.progress.mcq_streak = 0;
+            progress.mcq_streak = 0;
         }
         self.persist();
     }
@@ -1252,185 +530,60 @@ impl CoachApp {
             quiz.index += 1;
             quiz.selected = None;
             quiz.revealed = false;
-            quiz.last_correct = None;
-            let next = quiz.questions[quiz.index].clone();
-            let (choices, answer) = mcq::shuffled(&next, mcq::seed_for(&next.prompt, self.progress.mcq_streak));
-            quiz.choices = choices;
-            quiz.answer = answer;
+            let next = &quiz.questions[quiz.index];
+            let seed = mcq::seed_for(&next.prompt, self.progress.mcq_streak);
+            (quiz.choices, quiz.answer) = mcq::shuffled(next, seed);
             return;
         }
-        let finish = quiz.finish_lesson;
-        let lesson_id = quiz.lesson_id.clone();
+        let finished = quiz.finish_lesson.then(|| quiz.lesson_id.clone());
         self.quiz = None;
-        if finish {
-            if let Some(lesson) = self
-                .course
-                .as_ref()
-                .and_then(|c| c.lessons.iter().find(|l| l.id == lesson_id).cloned())
-            {
-                self.finish_lesson(&lesson);
-                return;
-            }
-        }
-        self.go_to(Screen::Home);
-        self.persist();
-    }
-
-    fn quiz_view(&mut self, ui: &mut Ui, p: Palette) {
-        let Some(snapshot) = self.quiz.as_ref().map(|quiz| {
-            (
-                quiz.finish_lesson,
-                quiz.lesson_id.clone(),
-                quiz.index,
-                quiz.questions.len(),
-                quiz.questions[quiz.index].prompt.clone(),
-                quiz.questions[quiz.index].explain.clone(),
-                quiz.choices.clone(),
-                quiz.answer,
-                quiz.revealed,
-                quiz.selected,
-                quiz.last_correct,
-            )
-        }) else {
-            ui.label("No quiz in progress.");
-            if ghost_button(ui, p, "Back to Home").clicked() {
-                self.go_back();
-                if self.screen == Screen::Quiz {
-                    self.go_to(Screen::Home);
-                }
-            }
-            return;
-        };
-        let (
-            finish_lesson,
-            lesson_id,
-            index,
-            total,
-            prompt,
-            explain,
-            choices,
-            answer,
-            revealed,
-            selected,
-            last_correct,
-        ) = snapshot;
-        let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
-        page_title(
-            ui,
-            p,
-            &if finish_lesson {
-                format!("Phase check after lesson {lesson_id}")
-            } else {
-                "Practice quiz".into()
-            },
-            "One check at a time. A miss resets the quiz streak.",
-        );
-        ui.label(
-            RichText::new(format!(
-                "Question {} of {}   ·   {}   ·   quiz streak {}",
-                index + 1,
-                total,
-                mcq::difficulty_name(level),
-                self.progress.mcq_streak
-            ))
-            .color(p.muted),
-        );
-        ui.add_space(8.0);
-
-        let mut clicked = None;
-        card(ui, p, |ui| {
-            ui.label(RichText::new(&prompt).strong().size(17.0));
-            ui.add_space(8.0);
-            for (i, choice) in choices.iter().enumerate() {
-                ui.add_enabled_ui(!revealed, |ui| {
-                    if ui.radio(selected == Some(i), choice).clicked() {
-                        clicked = Some(i);
-                    }
-                });
-                if revealed && i == answer {
-                    ui.label(RichText::new("Correct choice").color(p.ok).small());
-                }
-            }
+        let lesson = finished.and_then(|id| {
+            let course = self.course.as_ref()?;
+            course.lessons.iter().find(|l| l.id == id).cloned()
         });
-        if let Some(i) = clicked {
-            if let Some(session) = self.quiz.as_mut() {
-                session.selected = Some(i);
-            }
+        match lesson {
+            Some(lesson) => self.finish_lesson(&lesson),
+            None => self.go_to(Screen::Home),
         }
-
-        if revealed {
-            ui.add_space(8.0);
-            card(ui, p, |ui| {
-                let ok = last_correct.unwrap_or(false);
-                ui.label(
-                    RichText::new(if ok { "Correct" } else { "Not this time" })
-                        .strong()
-                        .color(if ok { p.ok } else { p.danger }),
-                );
-                ui.label(&explain);
-            });
-        }
-
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if !revealed {
-                let can_check = self.quiz.as_ref().and_then(|q| q.selected).is_some();
-                if ui
-                    .add_enabled(can_check, egui::Button::new("Check answer"))
-                    .clicked()
-                {
-                    self.reveal_answer();
-                }
-            } else {
-                let last_question = index + 1 >= total;
-                let label = if last_question {
-                    if finish_lesson {
-                        "Finish lesson"
-                    } else {
-                        "Done"
-                    }
-                } else {
-                    "Next question"
-                };
-                if ui.button(label).clicked() {
-                    self.advance_quiz();
-                }
-            }
-        });
     }
 
     fn finish_lesson(&mut self, lesson: &Lesson) {
-        let key = Progress::done_key(self.progress.pass, &lesson.id);
-        if !self.progress.completed.iter().any(|k| k == &key) {
+        let pass = self.progress.pass;
+        let key = Progress::done_key(pass, &lesson.id);
+        if !self.progress.completed.contains(&key) {
             self.progress.completed.push(key);
             let mut gained = lesson.xp;
-            if self.progress.pass == 3 && self.hint_open {
+            if pass == 3 && self.hint_open {
                 gained = gained.saturating_sub(5);
             }
             self.progress.xp = self.progress.xp.saturating_add(gained);
         }
         progress::bump_streak(&mut self.progress);
         self.award_phase_badge(lesson.phase);
-        if let Some(course) = &self.course {
-            if let Some(idx) = course.lesson_index(&lesson.id) {
-                if let Some(next) = course.lessons.get(idx + 1) {
-                    self.progress.current_lesson = next.id.clone();
-                    self.progress.current_step =
-                        self.progress.saved_step(self.progress.pass, &next.id);
-                }
+        let next = self.course.as_ref().and_then(|course| {
+            let index = course.lesson_index(&lesson.id)?;
+            course.lessons.get(index + 1).map(|l| l.id.clone())
+        });
+        match next {
+            Some(id) => self.move_to(pass, &id, self.progress.saved_step(pass, &id)),
+            None => {
+                self.stash_drafts();
+                self.reset_step();
+                self.persist();
             }
         }
-        if self.pass_complete(self.progress.pass) && self.progress.pass < 3 {
-            self.status = format!(
-                "Pass {} complete. Pass {} is unlocked when you are ready to go deeper.",
-                self.progress.pass,
-                self.progress.pass + 1
-            );
-        }
-        self.hint_open = false;
-        self.check = None;
         self.go_to(Screen::Home);
-        self.persist();
+        if self.pass_complete(pass) && pass < 3 {
+            self.say(
+                Tone::Good,
+                format!(
+                    "Pass {pass} complete. Pass {} is unlocked when you are ready to go deeper.",
+                    pass + 1
+                ),
+            );
+        } else {
+            self.say(Tone::Good, format!("Lesson {} finished.", lesson.id));
+        }
     }
 
     fn award_phase_badge(&mut self, phase: u8) {
@@ -1447,109 +600,853 @@ impl CoachApp {
         }
         if let Some(meta) = course.phase_meta(phase) {
             let badge = format!("P{} {}", self.progress.pass, meta.badge);
-            if !self.progress.badges.iter().any(|b| b == &badge) {
+            if !self.progress.badges.contains(&badge) {
                 self.progress.badges.push(badge);
             }
         }
     }
 
-    fn sync_note_draft(&mut self) {
-        let key = format!("{}:{}", self.progress.pass, self.progress.current_lesson);
-        self.note_draft = self.progress.note(&key).to_string();
-        let recall_key = format!(
-            "{}:{}:{}",
-            self.progress.pass, self.progress.current_lesson, self.progress.current_step
+    fn next_action(&self, step: &Step) -> NextAction {
+        if self.check_rx.is_some() {
+            NextAction::Checking
+        } else if has_live_check(step) && !self.check.as_ref().is_some_and(|c| c.ok) {
+            NextAction::RunCheck
+        } else if needs_answer(step) && self.recall_draft.trim().chars().count() < MIN_ANSWER {
+            NextAction::Answer
+        } else {
+            NextAction::Continue
+        }
+    }
+}
+
+impl eframe::App for CoachApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.draw(ctx);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.save_drafts();
+    }
+}
+
+// Window chrome.
+impl CoachApp {
+    fn draw(&mut self, ctx: &egui::Context) {
+        self.poll_jobs(ctx);
+        if !ctx.input(|i| i.focused) {
+            // The learner went to PowerShell. Keep what they typed.
+            self.save_drafts();
+        }
+        if ctx.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft)) {
+            self.go_back();
+        }
+        let p = theme::palette();
+        egui::TopBottomPanel::top("top")
+            .frame(Frame::new().fill(p.page).inner_margin(Margin::symmetric(20, 10)))
+            .show(ctx, |ui| self.top_bar(ui, p));
+        self.notice_bar(ctx, p);
+
+        egui::SidePanel::left("nav")
+            .resizable(true)
+            .default_width(284.0)
+            .width_range(240.0..=360.0)
+            .frame(Frame::new().fill(p.side).inner_margin(Margin {
+                left: 10,
+                right: 4,
+                top: 12,
+                bottom: 0,
+            }))
+            .show(ctx, |ui| self.nav(ui, p));
+
+        if self.screen == Screen::Lesson {
+            egui::TopBottomPanel::bottom("step-actions")
+                .frame(Frame::new().fill(p.page).inner_margin(Margin::symmetric(32, 12)))
+                .show(ctx, |ui| self.step_actions(ui, p));
+        }
+
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(p.page))
+            .show(ctx, |ui| match self.screen {
+                Screen::Home => w::page(ui, "home", |ui| self.home(ui, p)),
+                Screen::Lesson => {
+                    let at = &self.progress;
+                    let id = (at.pass, at.current_lesson.clone(), at.current_step);
+                    w::page(ui, id, |ui| self.lesson_view(ui, p));
+                }
+                Screen::Quiz => w::page(ui, "quiz", |ui| self.quiz_view(ui, p)),
+                Screen::Cost => w::page(ui, "cost", |ui| self.cost(ui, p)),
+                Screen::Journal => w::page(ui, "journal", |ui| self.journal(ui, p)),
+                Screen::Refs => w::page(ui, "refs", |ui| refs(ui, p)),
+                Screen::Glossary => w::page(ui, "glossary", |ui| self.glossary_view(ui, p)),
+            });
+        self.jump_confirm(ctx, p);
+    }
+
+    fn top_bar(&mut self, ui: &mut Ui, p: Palette) {
+        ui.horizontal(|ui| {
+            ui.label(w::heavy("Azure Coach", theme::SECTION));
+            if !self.nav_stack.is_empty() {
+                ui.add_space(8.0);
+                if w::quiet_button(ui, p, self.back_label())
+                    .on_hover_text("Alt+Left also goes back.")
+                    .clicked()
+                {
+                    self.go_back();
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                for pass in (1..=3).rev() {
+                    self.pass_button(ui, pass);
+                }
+                ui.add_space(12.0);
+                ui.label(w::small(p, format!("{} XP", self.progress.xp)));
+                ui.add_space(8.0);
+                ui.label(w::small(p, format!("{}-day streak", self.progress.streak)));
+            });
+        });
+    }
+
+    fn pass_button(&mut self, ui: &mut Ui, pass: u8) {
+        let current = self.progress.pass;
+        let enabled = pass == 1 || current >= pass || self.pass_complete(pass - 1);
+        let about = match pass {
+            1 => "Commands are shown. Learn the platform.",
+            2 => "Mission first. Open the hint if you stall.",
+            _ => "Mission only. Write the commands yourself.",
+        };
+        let button = egui::Button::new(format!("Pass {pass}"))
+            .selected(current == pass)
+            .corner_radius(CornerRadius::same(RADIUS));
+        let response = ui
+            .add_enabled(enabled, button)
+            .on_hover_text(format!("{}: {about}", pass_name(pass)))
+            .on_disabled_hover_text(format!("{}: finish Pass {} to unlock.", pass_name(pass), pass - 1));
+        if response.clicked() && pass != current {
+            let lesson = self.progress.current_lesson.clone();
+            self.move_to(pass, &lesson, 0);
+        }
+    }
+
+    fn notice_bar(&mut self, ctx: &egui::Context, p: Palette) {
+        let Some(notice) = &self.notice else {
+            return;
+        };
+        let mut dismiss = false;
+        egui::TopBottomPanel::top("notice")
+            .show_separator_line(false)
+            .frame(Frame::new().fill(p.page).inner_margin(Margin {
+                left: 20,
+                right: 20,
+                top: 10,
+                bottom: 10,
+            }))
+            .show(ctx, |ui| {
+                w::message(ui, p, notice.tone, "", |ui| {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            dismiss = w::quiet_button(ui, p, "Dismiss").clicked();
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                ui.add(egui::Label::new(&notice.text).wrap());
+                            });
+                        });
+                    });
+                });
+            });
+        if dismiss {
+            self.notice = None;
+        }
+    }
+
+    fn nav(&mut self, ui: &mut Ui, p: Palette) {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.scope(|ui| {
+            ui.set_max_width(ui.available_width() - 6.0);
+            for (screen, label) in [
+                (Screen::Home, "Home"),
+                (Screen::Quiz, "Quiz"),
+                (Screen::Journal, "Notes"),
+                (Screen::Glossary, "Glossary"),
+                (Screen::Refs, "References"),
+                (Screen::Cost, "Leftover scan"),
+            ] {
+                if w::nav_item(ui, p, self.screen == screen, label) {
+                    match screen {
+                        Screen::Quiz => self.open_practice_quiz(),
+                        _ => self.go_to(screen),
+                    }
+                }
+            }
+        });
+        ui.add_space(8.0);
+        ui.separator();
+        let Some(course) = self.course.clone() else {
+            ui.label(RichText::new("Course failed to load").color(p.danger));
+            return;
+        };
+        ScrollArea::vertical()
+            .id_salt("lessons")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width() - 6.0);
+                ui.add_space(4.0);
+                for phase in &course.phases {
+                    let lessons = || course.lessons.iter().filter(|l| l.phase == phase.id);
+                    let done = lessons()
+                        .filter(|l| self.progress.is_done(self.progress.pass, &l.id))
+                        .count();
+                    let open = self.open_phase == Some(phase.id);
+                    let title = format!("{}. {}", phase.id, phase.title);
+                    let count = format!("{done}/{}", lessons().count());
+                    if w::phase_header(ui, p, open, &title, &count) {
+                        self.open_phase = (!open).then_some(phase.id);
+                    }
+                    if !open {
+                        continue;
+                    }
+                    for lesson in lessons() {
+                        let mark = if self.progress.is_done(self.progress.pass, &lesson.id) {
+                            LessonMark::Done
+                        } else if lesson_is_unlocked(&course, &self.progress, lesson) {
+                            LessonMark::Open
+                        } else {
+                            LessonMark::Locked
+                        };
+                        let current =
+                            self.screen == Screen::Lesson && self.progress.current_lesson == lesson.id;
+                        if w::lesson_row(ui, p, current, mark, &lesson.id, &lesson.title) {
+                            self.open_lesson(&lesson.id);
+                        }
+                    }
+                    ui.add_space(6.0);
+                }
+                ui.add_space(12.0);
+            });
+    }
+}
+
+// Lesson.
+impl CoachApp {
+    fn lesson_view(&mut self, ui: &mut Ui, p: Palette) {
+        let Some(course) = self.course.clone() else {
+            ui.label("No lesson loaded.");
+            return;
+        };
+        let Some(lesson) = self.lesson().cloned() else {
+            ui.label("No lesson loaded.");
+            return;
+        };
+        if lesson.steps.is_empty() {
+            ui.label("This lesson has no steps.");
+            return;
+        }
+        let step_i = self.progress.current_step.min(lesson.steps.len() - 1);
+        let step = &lesson.steps[step_i];
+        let last = step_i + 1 == lesson.steps.len();
+        let pass = self.progress.pass;
+
+        let phase = course.phase_meta(lesson.phase).map_or("", |m| m.title.as_str());
+        let optional = if lesson.optional { "  \u{00B7}  Optional" } else { "" };
+        ui.label(w::small(p, format!("Lesson {}  \u{00B7}  {phase}{optional}", lesson.id)));
+        w::title(ui, &lesson.title);
+        ui.add_space(6.0);
+        w::step_bar(ui, p, step_i, lesson.steps.len());
+        ui.label(w::small(
+            p,
+            format!("Step {} of {}  \u{00B7}  {}", step_i + 1, lesson.steps.len(), step.kind.label()),
+        ));
+
+        w::section(ui, &step.title);
+        w::prose(ui, &step_body(step, pass));
+        if !step.explain.is_empty() {
+            ui.add_space(5.0);
+            w::prose(ui, &step.explain);
+        }
+        if !step.stack.is_empty() && matches!(step.kind, StepKind::Explain | StepKind::Mission) {
+            w::part(ui, "In your stack");
+            ui.label(&step.stack);
+        }
+        if pass >= 2 && step.kind == StepKind::Explain {
+            let depth = if step.depth.is_empty() {
+                course.phase_meta(lesson.phase).map_or("", |m| m.why.as_str())
+            } else {
+                &step.depth
+            };
+            if !depth.is_empty() {
+                w::part(ui, "Go deeper");
+                ui.label(depth);
+            }
+        }
+        if pass >= 3 && last && self.is_phase_checkpoint(&lesson) {
+            w::part(ui, "Questions to ask your team");
+            for question in TEAM_QUESTIONS {
+                w::bullet(ui, question);
+            }
+        }
+        if step.kind == StepKind::Teardown {
+            ui.add_space(8.0);
+            w::message(ui, p, Tone::Warn, "", |ui| {
+                ui.label("You run the delete. Azure Coach will not delete resources for you.");
+            });
+        }
+
+        self.command_part(ui, p, step);
+
+        if !step.look_for.is_empty() {
+            w::part(ui, "Look for");
+            for item in &step.look_for {
+                w::bullet(ui, item);
+            }
+        }
+        if step.kind == StepKind::Read {
+            ui.add_space(8.0);
+            for link in &step.links {
+                ui.hyperlink_to(&link.label, &link.url);
+            }
+        }
+        if needs_answer(step) {
+            w::part(ui, &step.question);
+            ui.label(w::small(p, "Answer in your own words before you continue."));
+            let edit = text_box(&mut self.recall_draft, 3);
+            if ui.add(edit).lost_focus() {
+                self.save_drafts();
+            }
+        }
+        self.notes_part(ui, p, &lesson, step, last);
+        self.folded_parts(ui, p, &lesson, step);
+        self.check_part(ui, p, step);
+    }
+
+    fn command_part(&mut self, ui: &mut Ui, p: Palette, step: &Step) {
+        if step.command.is_empty() {
+            return;
+        }
+        ui.add_space(8.0);
+        let pass = self.progress.pass;
+        if pass == 1 || self.hint_open {
+            if pass >= 2 && !step.hint.is_empty() {
+                ui.label(w::small(p, &step.hint));
+            }
+            w::command_block(ui, p, command_label(&step.command), &step.command);
+            return;
+        }
+        ui.label(w::small(p, "Try it from the mission first. The hint is there if you stall."));
+        if ui.button("Show the command").clicked() {
+            self.hint_open = true;
+            if pass == 3 {
+                self.progress.xp = self.progress.xp.saturating_sub(2);
+            }
+            self.progress.hints_used = self.progress.hints_used.saturating_add(1);
+            self.persist();
+        }
+    }
+
+    fn notes_part(&mut self, ui: &mut Ui, p: Palette, lesson: &Lesson, step: &Step, last: bool) {
+        let has_notes_step = lesson.steps.iter().any(|s| s.kind == StepKind::Notes);
+        if step.kind != StepKind::Notes && (!last || has_notes_step) {
+            return;
+        }
+        w::part(ui, "Your notes");
+        if self.progress.pass >= 2 {
+            let earlier = format!("{}:{}", self.progress.pass - 1, lesson.id);
+            let earlier = self.progress.note(&earlier);
+            if !earlier.trim().is_empty() {
+                ui.label(w::small(p, "From your previous pass"));
+                ui.label(earlier);
+                ui.add_space(6.0);
+            }
+        }
+        let drawing = step.kind == StepKind::Notes
+            && (step.title.to_ascii_lowercase().contains("draw")
+                || step.body.to_ascii_lowercase().contains("draw"));
+        ui.label(w::small(
+            p,
+            if drawing {
+                "Type the boxes and arrows here, or draw on paper."
+            } else {
+                "What did you create, what broke, and what surprised you?"
+            },
+        ));
+        let mut edit = text_box(&mut self.note_draft, if drawing { 9 } else { 5 });
+        if drawing {
+            edit = edit.font(egui::TextStyle::Monospace);
+        }
+        if ui.add(edit).lost_focus() {
+            self.save_drafts();
+        }
+    }
+
+    /// Useful extras that should not compete with the step itself.
+    fn folded_parts(&mut self, ui: &mut Ui, p: Palette, lesson: &Lesson, step: &Step) {
+        let hands_on = is_hands_on(step);
+        let commands: Vec<&str> = lesson
+            .steps
+            .iter()
+            .map(|s| s.command.as_str())
+            .filter(|c| !c.is_empty())
+            .collect();
+        let show_commands = step.kind == StepKind::Mission && self.progress.pass == 1 && !commands.is_empty();
+        let vars = vars::vars_for_lesson(lesson);
+        let place = (self.progress.pass, &lesson.id, self.progress.current_step);
+        ui.add_space(14.0);
+
+        if hands_on {
+            fold(ui, ("paste", place), "Get feedback on what you ran", |ui| {
+                ui.label(w::small(
+                    p,
+                    "Paste the command and the PowerShell output. Azure Coach points out known traps. It does not watch the terminal.",
+                ));
+                ui.add(text_box(&mut self.paste_draft, 4).font(egui::TextStyle::Monospace));
+                if ui.button("Check this paste").clicked() {
+                    self.coach_notes =
+                        coach::coach_paste(&self.paste_draft, &step.command, &step.fail_hint);
+                }
+                if !self.coach_notes.is_empty() {
+                    w::message(ui, p, Tone::Info, "", |ui| {
+                        for note in &self.coach_notes {
+                            ui.label(note);
+                        }
+                    });
+                }
+            });
+        }
+        if show_commands {
+            let label = format!("All commands in this lesson ({})", commands.len());
+            fold(ui, ("commands", place), &label, |ui| {
+                for command in commands {
+                    w::command_block(ui, p, command_label(command), command);
+                }
+            });
+        }
+        if !vars.is_empty() {
+            let label = format!("Lab variables ({})", vars.len());
+            fold(ui, ("vars", &lesson.id), &label, |ui| {
+                ui.label(w::small(p, "Set these once and keep the same PowerShell window open."));
+                for var in &vars {
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(140.0);
+                            ui.label(RichText::new(format!("${}", var.name)).monospace());
+                        });
+                        ui.vertical(|ui| ui.label(w::small(p, var.meaning)));
+                    });
+                }
+            });
+        }
+
+        let text = format!(
+            "{} {} {} {}",
+            step.title,
+            step_body(step, self.progress.pass),
+            step.command,
+            step.hint
         );
-        self.recall_draft = self.progress.recall(&recall_key).to_string();
+        let words = glossary::terms_in(&text);
+        if !words.is_empty() {
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(w::small(p, "Words on this step:"));
+                for term in words.into_iter().take(6) {
+                    let link = ui
+                        .link(RichText::new(term.name).size(theme::SMALL))
+                        .on_hover_text(term.meaning);
+                    if link.clicked() {
+                        self.glossary_query = term.name.to_string();
+                        self.go_to(Screen::Glossary);
+                    }
+                }
+            });
+        }
+    }
+
+    fn check_part(&mut self, ui: &mut Ui, p: Palette, step: &Step) {
+        let Some(result) = &self.check else {
+            return;
+        };
+        ui.add_space(14.0);
+        let tone = if result.ok { Tone::Good } else { Tone::Bad };
+        let response = w::message(ui, p, tone, &result.title, |ui| {
+            ui.label(&result.detail);
+            if !result.ok && !step.fail_hint.is_empty() {
+                ui.add_space(4.0);
+                ui.label(&step.fail_hint);
+            }
+        });
+        if std::mem::take(&mut self.check_arrived) {
+            // A little air between the result and the bottom bar.
+            ui.scroll_to_rect(response.rect.expand(20.0), Some(Align::Max));
+        }
+    }
+
+    /// Bottom bar: go back a step on the left, the one next action on the right.
+    fn step_actions(&mut self, ui: &mut Ui, p: Palette) {
+        let Some(lesson) = self.lesson().cloned() else {
+            return;
+        };
+        if lesson.steps.is_empty() {
+            return;
+        }
+        let step_i = self.progress.current_step.min(lesson.steps.len() - 1);
+        let step = &lesson.steps[step_i];
+        let last = step_i + 1 == lesson.steps.len();
+        let phase_check = last && self.is_phase_checkpoint(&lesson);
+        let action = self.next_action(step);
+        let pass = self.progress.pass;
+
+        ui.horizontal(|ui| {
+            let previous = egui::Button::new("Previous");
+            if ui.add_enabled(step_i > 0, previous).clicked() {
+                self.move_to(pass, &lesson.id, step_i - 1);
+                return;
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let (label, enabled, note) = match action {
+                    NextAction::RunCheck => (
+                        if self.check.is_some() { "Check again" } else { "I ran it - check" },
+                        true,
+                        "The check only reads from Azure.",
+                    ),
+                    NextAction::Checking => ("Checking", false, "Asking Azure. This can take a few seconds."),
+                    NextAction::Answer | NextAction::Continue => (
+                        if phase_check {
+                            "Phase check"
+                        } else if last {
+                            "Finish lesson"
+                        } else {
+                            "Next"
+                        },
+                        action == NextAction::Continue,
+                        if action == NextAction::Answer {
+                            "Write a short answer above to continue."
+                        } else if is_hands_on(step) && !has_live_check(step) {
+                            "No automatic check here. Confirm what you saw first."
+                        } else {
+                            ""
+                        },
+                    ),
+                };
+                let clicked = w::primary_button(ui, p, enabled, label).clicked();
+                ui.add_space(6.0);
+                if action == NextAction::Checking {
+                    ui.spinner();
+                }
+                ui.add(egui::Label::new(w::small(p, note)).truncate());
+                if !clicked {
+                    return;
+                }
+                match action {
+                    NextAction::RunCheck => self.start_check(step.check.clone()),
+                    NextAction::Continue if phase_check => self.start_phase_quiz(&lesson),
+                    NextAction::Continue if last => self.finish_lesson(&lesson),
+                    NextAction::Continue => self.move_to(pass, &lesson.id, step_i + 1),
+                    NextAction::Checking | NextAction::Answer => {}
+                }
+            });
+        });
+    }
+}
+
+// Other screens.
+impl CoachApp {
+    fn home(&mut self, ui: &mut Ui, p: Palette) {
+        if let Some(err) = &self.load_error {
+            w::message(ui, p, Tone::Bad, "The course could not be loaded", |ui| {
+                ui.label(err);
+            });
+            return;
+        }
+        let Some(course) = self.course.clone() else {
+            return;
+        };
+        let pass = self.progress.pass;
+        let total = course.lessons.len();
+        let done = course
+            .lessons
+            .iter()
+            .filter(|l| self.progress.is_done(pass, &l.id))
+            .count();
+
+        w::title(ui, &course.title);
+        w::subtitle(ui, p, "You type every az command in PowerShell. The coach checks read-only, then explains.");
+
+        if let Some(lesson) = self.lesson().cloned() {
+            let step = self.progress.saved_step(pass, &lesson.id).min(lesson.steps.len().saturating_sub(1));
+            Frame::new()
+                .fill(p.accent_soft)
+                .corner_radius(CornerRadius::same(RADIUS + 2))
+                .inner_margin(Margin::symmetric(22, 18))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    let phase = course.phase_meta(lesson.phase).map_or("", |m| m.title.as_str());
+                    ui.label(w::small(p, format!("Lesson {}  \u{00B7}  {phase}", lesson.id)));
+                    ui.label(w::heavy(&lesson.title, 20.0));
+                    ui.label(w::small(p, format!("Step {} of {}", step + 1, lesson.steps.len())));
+                    ui.add_space(8.0);
+                    let label = if step == 0 { "Start lesson" } else { "Continue" };
+                    if w::primary_button(ui, p, true, label).clicked() {
+                        self.open_lesson(&lesson.id);
+                    }
+                });
+        }
+        ui.add_space(12.0);
+        ui.label(w::small(p, format!("{done} of {total} lessons done in Pass {pass}")));
+        w::progress_bar(ui, p, ui.available_width(), done as f32 / total.max(1) as f32);
+
+        w::section(ui, "Phases");
+        for phase in &course.phases {
+            let lessons = || course.lessons.iter().filter(|l| l.phase == phase.id);
+            let count = lessons().count();
+            let finished = lessons()
+                .filter(|l| self.progress.is_done(pass, &l.id))
+                .count();
+            w::entry_header(ui, |ui| {
+                ui.label(w::heavy(&format!("{}. {}", phase.id, phase.title), theme::BODY))
+                    .on_hover_text(&phase.why);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if finished == count {
+                        ui.label(RichText::new("Done").size(theme::SMALL).color(p.ok));
+                        ui.label(
+                            RichText::new(w::ICON_DONE)
+                                .size(11.0)
+                                .family(theme::icons())
+                                .color(p.ok),
+                        );
+                    } else {
+                        ui.label(w::small(p, format!("{finished} of {count}  \u{00B7}  {}", phase.hours)));
+                    }
+                });
+            });
+            ui.label(w::small(p, &phase.goal));
+            ui.separator();
+        }
+
+        w::section(ui, "Your record");
+        let level = mcq::difficulty_for(self.progress.streak, self.progress.mcq_streak);
+        ui.label(if self.progress.mcq_answered == 0 {
+            "No quiz answers yet. Each phase ends with one question.".to_string()
+        } else {
+            format!(
+                "Quiz: {} of {} correct, streak {}. Next questions: {}.",
+                self.progress.mcq_correct,
+                self.progress.mcq_answered,
+                self.progress.mcq_streak,
+                mcq::difficulty_name(level)
+            )
+        });
+        if self.progress.badges.is_empty() {
+            ui.label(w::small(p, "Finish a phase to earn a badge."));
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                for badge in &self.progress.badges {
+                    w::chip(ui, p, badge);
+                }
+            });
+        }
+
+        ui.add_space(18.0);
+        fold(ui, "setup", "Setup", |ui| self.setup(ui, p, &course));
+    }
+
+    fn setup(&mut self, ui: &mut Ui, p: Palette, course: &Course) {
+        w::part(ui, "Lab tools");
+        ui.label(w::small(
+            p,
+            "Looks for az, Docker, kubectl, Helm and the MySQL client on PATH. It does not install anything.",
+        ));
+        ui.horizontal(|ui| {
+            let idle = self.tools_rx.is_none();
+            if ui.add_enabled(idle, egui::Button::new("Check tools")).clicked() {
+                self.tools = None;
+                self.tools_rx = Some(run_in_background(check::scan_tools));
+            }
+            if !idle {
+                ui.spinner();
+            }
+        });
+        if let Some(result) = &self.tools {
+            let tone = if result.ok { Tone::Good } else { Tone::Warn };
+            w::message(ui, p, tone, &result.title, |ui| {
+                ui.label(&result.detail);
+            });
+        }
+
+        w::part(ui, "Already finished earlier phases?");
+        ui.label(w::small(
+            p,
+            "Start at a later phase. Lessons before it are marked done for this pass, so use this only if you did those labs.",
+        ));
+        ui.horizontal_wrapped(|ui| {
+            for phase in course.phases.iter().filter(|phase| phase.id > 0) {
+                if ui.button(format!("Phase {}", phase.id)).clicked() {
+                    self.pending_jump = Some(phase.id);
+                }
+            }
+        });
+
+        w::part(ui, "How a lesson works");
+        ui.label("Read the mission, run the lab in PowerShell, break it, look, then read a short explanation. Tear down when the phase says so. Each phase ends with one question.");
+    }
+
+    fn quiz_view(&mut self, ui: &mut Ui, p: Palette) {
+        let Some(quiz) = &self.quiz else {
+            w::title(ui, "Quiz");
+            ui.label("No quiz in progress.");
+            return;
+        };
+        let question = &quiz.questions[quiz.index];
+        let total = quiz.questions.len();
+        if quiz.finish_lesson {
+            w::title(ui, "Phase check");
+        } else {
+            w::title(ui, "Practice quiz");
+        }
+        w::subtitle(
+            ui,
+            p,
+            &format!(
+                "Question {} of {total}  \u{00B7}  {}  \u{00B7}  Lesson {}  \u{00B7}  Quiz streak {}",
+                quiz.index + 1,
+                mcq::difficulty_name(question.difficulty),
+                question.lesson,
+                self.progress.mcq_streak
+            ),
+        );
+        ui.label(w::heavy(&question.prompt, theme::SECTION));
+        ui.add_space(8.0);
+
+        let mut picked = None;
+        for (i, choice) in quiz.choices.iter().enumerate() {
+            let state = match (quiz.revealed, quiz.selected == Some(i)) {
+                (false, true) => Answer::Selected,
+                (false, false) => Answer::Idle,
+                (true, _) if i == quiz.answer => Answer::Right,
+                (true, true) => Answer::Wrong,
+                (true, false) => Answer::Dimmed,
+            };
+            let letter = char::from(b'A' + i as u8);
+            if w::answer_row(ui, p, state, letter, choice) {
+                picked = Some(i);
+            }
+            ui.add_space(2.0);
+        }
+
+        ui.add_space(8.0);
+        let revealed = quiz.revealed;
+        if revealed {
+            let right = quiz.selected == Some(quiz.answer);
+            let (tone, heading) = if right {
+                (Tone::Good, "Correct")
+            } else {
+                (Tone::Bad, "Not this time")
+            };
+            w::message(ui, p, tone, heading, |ui| {
+                ui.label(&question.explain);
+            });
+            ui.add_space(8.0);
+        }
+        let label = match (revealed, quiz.index + 1 == total, quiz.finish_lesson) {
+            (false, ..) => "Check answer",
+            (true, false, _) => "Next question",
+            (true, true, true) => "Finish lesson",
+            (true, true, false) => "Done",
+        };
+        let go = w::primary_button(ui, p, revealed || quiz.selected.is_some(), label).clicked();
+        if let (Some(i), Some(quiz)) = (picked, self.quiz.as_mut()) {
+            quiz.selected = Some(i);
+        }
+        if go && revealed {
+            self.advance_quiz();
+        } else if go {
+            self.reveal_answer();
+        }
+    }
+
+    fn cost(&mut self, ui: &mut Ui, p: Palette) {
+        w::title(ui, "Leftover scan");
+        w::subtitle(
+            ui,
+            p,
+            "Lists what is still in your subscription, and points out AKS, MySQL, VMs and private endpoints. It only reads.",
+        );
+        ui.horizontal(|ui| {
+            let idle = self.leftover_rx.is_none();
+            if w::primary_button(ui, p, idle, "Scan subscription").clicked() {
+                self.leftovers = None;
+                self.leftover_rx = Some(run_in_background(check::scan_leftovers));
+            }
+            if !idle {
+                ui.spinner();
+                ui.label(w::small(p, "Asking Azure. This can take a few seconds."));
+            }
+        });
+        if let Some(result) = &self.leftovers {
+            ui.add_space(10.0);
+            let tone = if result.ok { Tone::Info } else { Tone::Bad };
+            w::message(ui, p, tone, &result.title, |ui| {
+                ui.label(&result.detail);
+            });
+        }
     }
 
     fn journal(&mut self, ui: &mut Ui, p: Palette) {
-        page_title(ui, p, "Notes", "Your own-words notes from this pass and earlier passes.");
-        ui.add_space(8.0);
-        if self.progress.notes.is_empty() && self.progress.recalls.is_empty() {
+        w::title(ui, "Notes");
+        w::subtitle(ui, p, "What you wrote in your own words, from every pass.");
+        let written = |notes: &[crate::model::Note]| -> Vec<(String, String)> {
+            notes
+                .iter()
+                .filter(|n| !n.text.trim().is_empty())
+                .map(|n| (note_heading(self.course.as_deref(), &n.key), n.text.clone()))
+                .collect()
+        };
+        let notes = written(&self.progress.notes);
+        let answers = written(&self.progress.recalls);
+        if notes.is_empty() && answers.is_empty() {
             ui.label("No notes yet. Finish a lesson and write what you saw.");
             return;
         }
-        ScrollArea::vertical().show(ui, |ui| {
-            for note in &self.progress.notes {
-                if note.text.trim().is_empty() {
-                    continue;
-                }
-                card(ui, p, |ui| {
-                    ui.label(RichText::new(&note.key).color(p.muted).small());
-                    ui.label(&note.text);
-                });
-                ui.add_space(6.0);
+        for (heading, entries) in [("Lesson notes", notes), ("Answers after a break", answers)] {
+            if entries.is_empty() {
+                continue;
             }
-            if !self.progress.recalls.is_empty() {
-                ui.add_space(8.0);
-                ui.label(RichText::new("After the break").strong());
-                for note in &self.progress.recalls {
-                    if note.text.trim().is_empty() {
-                        continue;
-                    }
-                    card(ui, p, |ui| {
-                        ui.label(RichText::new(&note.key).color(p.muted).small());
-                        ui.label(&note.text);
-                    });
-                    ui.add_space(6.0);
-                }
-            }
-        });
-    }
-
-    fn refs(&mut self, ui: &mut Ui, p: Palette) {
-        page_title(
-            ui,
-            p,
-            "References",
-            "Always-open pages from the roadmap. Read them after the lab, not before.",
-        );
-        ui.add_space(8.0);
-        card(ui, p, |ui| {
-            for (label, url) in REFERENCE_LINKS {
-                ui.hyperlink_to(*label, *url);
+            w::section(ui, heading);
+            for (place, text) in entries {
                 ui.add_space(4.0);
+                ui.label(w::small(p, place));
+                w::prose(ui, &text);
+                ui.add_space(4.0);
+                ui.separator();
             }
-        });
+        }
     }
 
     fn glossary_view(&mut self, ui: &mut Ui, p: Palette) {
-        page_title(
-            ui,
-            p,
-            "Glossary",
-            "Short meanings for the words the labs keep using. First lesson is where you meet the word.",
-        );
-        ui.add_space(4.0);
+        w::title(ui, "Glossary");
+        w::subtitle(ui, p, "Short meanings for the words the labs keep using.");
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Find").color(p.muted));
             ui.add(
                 egui::TextEdit::singleline(&mut self.glossary_query)
-                    .desired_width(280.0)
-                    .hint_text("VNet, NSG, identity…"),
+                    .desired_width(300.0)
+                    .margin(Margin::symmetric(10, 6))
+                    .hint_text("Search: VNet, NSG, identity"),
             );
-        });
-        ui.add_space(10.0);
-        ScrollArea::vertical().show(ui, |ui| {
-            for term in glossary::search(&self.glossary_query) {
-                card(ui, p, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(term.name).strong().size(17.0).color(p.accent));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(format!("Lesson {}", term.first_lesson))
-                                    .color(p.muted)
-                                    .small(),
-                            );
-                        });
-                    });
-                    ui.add_space(4.0);
-                    ui.label(term.meaning);
-                });
-                ui.add_space(8.0);
+            if !self.glossary_query.is_empty() && w::quiet_button(ui, p, "Show all").clicked() {
+                self.glossary_query.clear();
             }
         });
+        ui.add_space(10.0);
+        let terms = glossary::search(&self.glossary_query);
+        if terms.is_empty() {
+            ui.label("No matching words.");
+        }
+        for term in terms {
+            w::entry_header(ui, |ui| {
+                ui.label(w::heavy(term.name, theme::BODY));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(w::small(p, format!("First used in {}", term.first_lesson)));
+                });
+            });
+            ui.label(term.meaning);
+            ui.separator();
+        }
     }
 
     fn jump_confirm(&mut self, ctx: &egui::Context, p: Palette) {
@@ -1560,41 +1457,116 @@ impl CoachApp {
             .course
             .as_ref()
             .and_then(|course| course.phase_meta(phase))
-            .map(|meta| meta.title.clone())
+            .map(|meta| format!("Phase {phase}: {}", meta.title))
             .unwrap_or_else(|| format!("Phase {phase}"));
-        let mut open = true;
         let mut start = false;
         let mut cancel = false;
-        egui::Window::new("Start at a later phase")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.label(format!("Start at Phase {phase}: {title}?"));
-                ui.label(
-                    RichText::new("Every lesson before that phase will be marked done for this pass.")
-                        .color(p.muted),
-                );
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                    if ui
-                        .button(RichText::new(format!("Start Phase {phase}")).color(p.on_accent))
-                        .clicked()
-                    {
-                        start = true;
-                    }
-                });
+        let frame = Frame::popup(&ctx.style()).inner_margin(Margin::same(22));
+        let modal = egui::Modal::new(egui::Id::new("jump")).frame(frame).show(ctx, |ui| {
+            ui.set_width(400.0);
+            ui.label(w::heavy(&format!("Start at {title}?"), theme::SECTION));
+            ui.label("Every lesson before that phase will be marked done for this pass.");
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                start = w::primary_button(ui, p, true, &format!("Start Phase {phase}")).clicked();
+                cancel = ui.button("Cancel").clicked();
             });
+        });
         if start {
             self.start_from_phase(phase);
-        } else if cancel || !open {
+        } else if cancel || modal.should_close() {
             self.pending_jump = None;
         }
     }
+}
+
+fn refs(ui: &mut Ui, p: Palette) {
+    w::title(ui, "References");
+    w::subtitle(ui, p, "Pages worth keeping open. Read them after the lab, not before.");
+    for (label, url) in REFERENCE_LINKS {
+        ui.hyperlink_to(*label, *url);
+        ui.add_space(4.0);
+    }
+}
+
+fn run_in_background(job: impl FnOnce() -> CheckResult + Send + 'static) -> Receiver<CheckResult> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(job());
+    });
+    rx
+}
+
+/// Take the result if the job is done, and keep repainting while it runs.
+fn poll(
+    ctx: &egui::Context,
+    slot: &mut Option<Receiver<CheckResult>>,
+    stopped: &str,
+) -> Option<CheckResult> {
+    let result = match slot.as_ref()?.try_recv() {
+        Ok(result) => result,
+        Err(TryRecvError::Empty) => {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            return None;
+        }
+        Err(TryRecvError::Disconnected) => CheckResult {
+            ok: false,
+            title: stopped.into(),
+            detail: "It ended before returning a result. Try again.".into(),
+        },
+    };
+    *slot = None;
+    Some(result)
+}
+
+fn text_box(text: &mut String, rows: usize) -> egui::TextEdit<'_> {
+    egui::TextEdit::multiline(text)
+        .desired_width(f32::INFINITY)
+        .desired_rows(rows)
+        .margin(Margin::symmetric(10, 8))
+}
+
+fn fold(ui: &mut Ui, id: impl std::hash::Hash, label: &str, add: impl FnOnce(&mut Ui)) {
+    CollapsingHeader::new(RichText::new(label).size(14.0))
+        .id_salt(id)
+        .show(ui, |ui| {
+            add(ui);
+            ui.add_space(8.0);
+        });
+}
+
+fn is_hands_on(step: &Step) -> bool {
+    matches!(
+        step.kind,
+        StepKind::Lab | StepKind::Break | StepKind::Look | StepKind::Check | StepKind::Teardown
+    )
+}
+
+/// True when the step has a check that asks Azure, not a self-check.
+fn has_live_check(step: &Step) -> bool {
+    is_hands_on(step) && !matches!(step.check.trim(), "" | "self" | "self_attest")
+}
+
+fn needs_answer(step: &Step) -> bool {
+    !step.question.is_empty() && matches!(step.kind, StepKind::Question | StepKind::Break)
+}
+
+/// "1:0.3" becomes "Pass 1, Lesson 0.3: title". Answers also carry a step number.
+fn note_heading(course: Option<&Course>, key: &str) -> String {
+    let mut parts = key.split(':');
+    let (Some(pass), Some(id)) = (parts.next(), parts.next()) else {
+        return key.to_string();
+    };
+    let mut heading = format!("Pass {pass}, Lesson {id}");
+    if let Some(step) = parts.next().and_then(|s| s.parse::<usize>().ok()) {
+        heading.push_str(&format!(", step {}", step + 1));
+    }
+    let lesson = course.and_then(|c| c.lessons.iter().find(|l| l.id == id));
+    if let Some(lesson) = lesson {
+        heading.push_str(": ");
+        heading.push_str(&lesson.title);
+    }
+    heading
 }
 
 fn lesson_is_unlocked(course: &Course, progress: &Progress, lesson: &Lesson) -> bool {
@@ -1618,80 +1590,6 @@ fn lesson_is_unlocked(course: &Course, progress: &Progress, lesson: &Lesson) -> 
         return progress.is_done(progress.pass, &prev.id);
     }
     true
-}
-
-fn lesson_row(
-    ui: &mut Ui,
-    selected: bool,
-    enabled: bool,
-    mark: char,
-    mark_color: Color32,
-    text: &str,
-    p: Palette,
-) -> bool {
-    let width = ui.available_width();
-    let height = 26.0;
-    let sense = if enabled {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), sense);
-    if selected {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(4), p.accent.linear_multiply(0.35));
-    } else if enabled && response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(4), p.hover);
-    }
-    ui.painter().text(
-        egui::pos2(rect.left() + 12.0, rect.center().y),
-        egui::Align2::CENTER_CENTER,
-        mark.to_string(),
-        egui::FontId::new(13.0, theme::icons()),
-        mark_color,
-    );
-    let text_color = if enabled { p.text } else { p.muted };
-    let shown = elide(ui, text, width - 32.0);
-    ui.painter().text(
-        egui::pos2(rect.left() + 26.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        shown.as_str(),
-        egui::FontId::proportional(13.0),
-        text_color,
-    );
-    if !enabled {
-        response
-            .clone()
-            .on_hover_text("Finish the previous lesson to unlock this one.");
-    } else if text != shown {
-        response.clone().on_hover_text(text);
-    }
-    enabled && response.clicked()
-}
-
-fn elide(ui: &Ui, text: &str, max_width: f32) -> String {
-    let font = egui::FontId::proportional(13.0);
-    let width = |value: &str| {
-        ui.fonts(|fonts| {
-            fonts
-                .layout_no_wrap(value.to_owned(), font.clone(), Color32::WHITE)
-                .size()
-                .x
-        })
-    };
-    if width(text) <= max_width {
-        return text.to_owned();
-    }
-    let mut cut = text.to_owned();
-    while cut.chars().count() > 1 {
-        cut.pop();
-        let trial = format!("{cut}...");
-        if width(&trial) <= max_width {
-            return trial;
-        }
-    }
-    "...".into()
 }
 
 fn step_body(step: &Step, pass: u8) -> String {
@@ -1721,16 +1619,6 @@ fn step_body(step: &Step, pass: u8) -> String {
     }
 }
 
-fn should_show_command(pass: u8, hint_open: bool, step: &Step) -> bool {
-    if step.command.is_empty() {
-        return false;
-    }
-    match pass {
-        1 => true,
-        _ => hint_open,
-    }
-}
-
 fn command_label(command: &str) -> &'static str {
     let text = command.trim_start();
     if text.starts_with("apiVersion")
@@ -1756,145 +1644,34 @@ fn command_label(command: &str) -> &'static str {
     } else if text.contains("\nSELECT ") || text.contains("mysql ") {
         "MySQL"
     } else {
-        "Command"
-    }
-}
-
-fn command_block(ui: &mut Ui, p: Palette, command: &str) {
-    Frame::new()
-        .fill(p.code_bg)
-        .stroke(Stroke::new(1.0_f32, p.line))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::same(12))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(command_label(command)).small().color(p.muted));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ghost_button(ui, p, "Copy").clicked() {
-                        ui.ctx().copy_text(command.to_string());
-                    }
-                });
-            });
-            ui.add_space(4.0);
-            ui.label(RichText::new(command).monospace().color(p.text));
-        });
-}
-
-fn card(ui: &mut Ui, p: Palette, add: impl FnOnce(&mut Ui)) {
-    Frame::new()
-        .fill(p.raised)
-        .stroke(Stroke::new(1.0_f32, p.line))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::same(16))
-        .show(ui, |ui| {
-            ui.set_min_width(ui.available_width());
-            add(ui);
-        });
-}
-
-fn page_title(ui: &mut Ui, p: Palette, title: &str, subtitle: &str) {
-    ui.label(RichText::new(title).strong().size(26.0));
-    ui.label(RichText::new(subtitle).color(p.muted));
-    ui.add_space(12.0);
-}
-
-fn section_label(ui: &mut Ui, p: Palette, text: &str) {
-    ui.label(RichText::new(text).small().color(p.muted));
-    ui.add_space(4.0);
-}
-
-fn primary_button(ui: &mut Ui, p: Palette, label: &str) -> egui::Response {
-    ui.add(
-        egui::Button::new(RichText::new(label).color(p.on_accent).strong())
-            .fill(p.accent)
-            .corner_radius(CornerRadius::same(8)),
-    )
-}
-
-fn ghost_button(ui: &mut Ui, p: Palette, label: &str) -> egui::Response {
-    ui.add(
-        egui::Button::new(RichText::new(label).color(p.text))
-            .fill(p.raised)
-            .stroke(Stroke::new(1.0_f32, p.line))
-            .corner_radius(CornerRadius::same(8)),
-    )
-}
-
-fn nav_item(ui: &mut Ui, p: Palette, selected: bool, label: &str) -> bool {
-    let width = ui.available_width();
-    let height = 30.0;
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
-    if selected {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(8), p.accent_soft);
-        ui.painter().rect_filled(
-            egui::Rect::from_min_size(rect.left_top(), egui::vec2(3.0, height)),
-            CornerRadius::same(2),
-            p.accent,
-        );
-    } else if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(8), p.hover);
-    }
-    ui.painter().text(
-        egui::pos2(rect.left() + 14.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        label,
-        egui::FontId::proportional(14.5),
-        if selected { p.text } else { p.muted },
-    );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-    response.clicked()
-}
-
-fn chip(ui: &mut Ui, p: Palette, text: &str) -> egui::Response {
-    let galley = ui.fonts(|fonts| {
-        fonts.layout_no_wrap(
-            text.to_owned(),
-            egui::FontId::proportional(12.5),
-            p.text,
-        )
-    });
-    let size = galley.size() + egui::vec2(16.0, 8.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter()
-            .rect_filled(rect, CornerRadius::same(12), p.accent_soft);
-    ui.painter().galley(
-        egui::pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0),
-        galley,
-        p.text,
-    );
-    response
-}
-
-fn stat_chip(ui: &mut Ui, p: Palette, text: &str) {
-    chip(ui, p, text);
-}
-
-fn progress_bar(ui: &mut Ui, p: Palette, fraction: f32) {
-    let width = ui.available_width();
-    let height = 7.0;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(99), p.line);
-    let fill_w = (width * fraction.clamp(0.0, 1.0)).max(if fraction > 0.0 { 7.0 } else { 0.0 });
-    if fill_w > 0.0 {
-        let fill = egui::Rect::from_min_size(rect.min, egui::vec2(fill_w, height));
-        ui.painter()
-            .rect_filled(fill, CornerRadius::same(99), p.accent);
+        "PowerShell"
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::lesson_is_unlocked;
-    use crate::content;
-    use crate::model::Progress;
-    use std::path::PathBuf;
+    use super::*;
 
-    fn course() -> crate::model::Course {
+    fn course() -> Course {
         content::load_course_from(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"))
             .expect("load content")
+    }
+
+    /// An app that never touches the disk.
+    fn app(progress: Progress) -> CoachApp {
+        CoachApp::with(Ok(course()), progress, None)
+    }
+
+    fn at(lesson: &str, step: usize) -> Progress {
+        Progress {
+            current_lesson: lesson.into(),
+            current_step: step,
+            ..Progress::default()
+        }
+    }
+
+    fn step_of(app: &CoachApp) -> Step {
+        app.lesson().unwrap().steps[app.progress.current_step].clone()
     }
 
     #[test]
@@ -1920,5 +1697,266 @@ mod tests {
             .find(|lesson| lesson.id == "2.1")
             .expect("2.1");
         assert!(!lesson_is_unlocked(&course, &progress, first));
+    }
+
+    #[test]
+    fn drafts_survive_the_glossary_and_back() {
+        let mut app = app(at("2.1", 1));
+        app.open_lesson("2.1");
+        app.note_draft = "my drawing".into();
+        app.go_to(Screen::Glossary);
+        app.go_back();
+        assert_eq!(app.screen, Screen::Lesson);
+        assert_eq!(app.note_draft, "my drawing");
+        assert_eq!(app.progress.note("1:2.1"), "my drawing");
+    }
+
+    #[test]
+    fn drafts_stay_with_the_step_lesson_and_pass_they_were_written_for() {
+        let mut app = app(at("2.2", 1));
+        app.note_draft = "note".into();
+        app.recall_draft = "answer on step two".into();
+        app.move_to(1, "2.2", 0);
+        assert_eq!(app.note_draft, "note");
+        assert_eq!(app.recall_draft, "");
+        app.move_to(1, "2.3", 0);
+        assert_eq!(app.note_draft, "");
+        app.move_to(2, "2.2", 0);
+        assert_eq!(app.note_draft, "");
+        app.move_to(1, "2.2", 1);
+        assert_eq!(app.note_draft, "note");
+        assert_eq!(app.recall_draft, "answer on step two");
+    }
+
+    #[test]
+    fn opening_the_app_does_not_wipe_saved_notes() {
+        let mut progress = at("2.1", 1);
+        progress.set_note("1:2.1".into(), "from yesterday".into());
+        let mut app = app(progress);
+        app.open_lesson("2.1");
+        app.go_to(Screen::Home);
+        assert_eq!(app.progress.note("1:2.1"), "from yesterday");
+    }
+
+    #[test]
+    fn a_cleared_note_is_saved_but_blank_drafts_add_nothing() {
+        let mut progress = at("2.1", 1);
+        progress.set_note("1:2.1".into(), "old".into());
+        let mut app = app(progress);
+        app.note_draft.clear();
+        app.recall_draft = "  ".into();
+        assert!(app.stash_drafts());
+        assert_eq!(app.progress.note("1:2.1"), "");
+        assert!(app.progress.recalls.is_empty());
+        assert!(!app.stash_drafts());
+    }
+
+    #[test]
+    fn saving_drafts_writes_them_to_disk() {
+        let dir = std::env::temp_dir().join(format!("azure-coach-ui-{}", std::process::id()));
+        let path = dir.join("progress.json");
+        let mut app = CoachApp::with(Ok(course()), at("2.1", 1), Some(path.clone()));
+        app.note_draft = "kept on exit".into();
+        eframe::App::on_exit(&mut app, None);
+        let saved = progress::load_from(&path).progress;
+        assert_eq!(saved.note("1:2.1"), "kept on exit");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_running_check_cannot_land_on_another_step() {
+        let mut app = app(at("2.2", 2));
+        let (tx, rx) = mpsc::channel();
+        app.check_rx = Some(rx);
+        assert_eq!(app.next_action(&step_of(&app)), NextAction::Checking);
+        app.move_to(1, "2.2", 1);
+        let _ = tx.send(CheckResult {
+            ok: true,
+            title: "late".into(),
+            detail: String::new(),
+        });
+        app.poll_jobs(&egui::Context::default());
+        assert!(app.check.is_none());
+        assert_eq!(app.next_action(&step_of(&app)), NextAction::RunCheck);
+    }
+
+    #[test]
+    fn next_waits_for_the_check_then_the_answer() {
+        let mut app = app(at("2.2", 5));
+        let mut step = step_of(&app);
+        assert_eq!(step.kind, StepKind::Look);
+        assert!(step.check.starts_with("nsg_locked:"));
+        assert_eq!(app.next_action(&step), NextAction::RunCheck);
+
+        step.kind = StepKind::Break;
+        step.question = "Why did it fail?".into();
+        app.check = Some(CheckResult {
+            ok: true,
+            title: String::new(),
+            detail: String::new(),
+        });
+        assert_eq!(app.next_action(&step), NextAction::Answer);
+        app.recall_draft = "Because the subnet had no rule".into();
+        assert_eq!(app.next_action(&step), NextAction::Continue);
+
+        step.check = "self".into();
+        app.check = None;
+        assert_eq!(app.next_action(&step), NextAction::Continue);
+    }
+
+    #[test]
+    fn practice_covers_every_lesson_in_finished_phases_only() {
+        let mut progress = at("2.1", 0);
+        for id in ["0.7", "1.7", "2.1"] {
+            progress.completed.push(Progress::done_key(1, id));
+        }
+        let app = app(progress);
+        let lessons = app.practice_lessons();
+        assert!(lessons.contains(&"0.1".to_string()));
+        assert!(lessons.contains(&"1.4".to_string()));
+        assert!(!lessons.iter().any(|id| id.starts_with("2.")));
+        assert_eq!(app.pick_questions(&lessons, 3).len(), 3);
+    }
+
+    #[test]
+    fn quiz_in_the_sidebar_keeps_an_open_phase_check() {
+        let mut progress = at("0.7", 0);
+        progress.completed.push(Progress::done_key(1, "0.7"));
+        let mut app = app(progress);
+        let lesson = app.lesson().unwrap().clone();
+        app.start_phase_quiz(&lesson);
+        app.go_to(Screen::Home);
+        app.open_practice_quiz();
+        assert!(app.quiz.as_ref().unwrap().finish_lesson);
+    }
+
+    /// Draws every screen at the default and the smallest window size into target/snapshots.
+    #[test]
+    #[ignore = "writes images to look at"]
+    fn render_screens() {
+        use crate::snapshot::Stage;
+        let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/snapshots");
+        std::fs::create_dir_all(&out).unwrap();
+
+        let result = |ok: bool, title: &str, detail: &str| {
+            Some(CheckResult {
+                ok,
+                title: title.into(),
+                detail: detail.into(),
+            })
+        };
+        let learner = |lesson: &str, step: usize| {
+            let mut progress = at(lesson, step);
+            let phase: u8 = lesson.split('.').next().unwrap().parse().unwrap();
+            for done in course().lessons.iter().filter(|l| l.phase < phase) {
+                progress.completed.push(Progress::done_key(1, &done.id));
+            }
+            progress.set_saved_step(1, lesson, step);
+            progress.xp = 545;
+            progress.streak = 1;
+            progress.badges = vec!["P1 CLI Apprentice".into(), "P1 Identity".into()];
+            progress.set_note("1:0.3".into(), "Made rg-p0-basics in centralindia.\n\nThe bare word LOCATION failed.".into());
+            progress.set_recall("1:0.5:3".into(), "The lock blocked the delete until I removed it.".into());
+            app(progress)
+        };
+
+        for (width, height) in [(1180, 780), (960, 620)] {
+            let shoot = |name: &str, mut app: CoachApp, act: &dyn Fn(&mut Stage, &mut CoachApp)| {
+                let mut stage = Stage::new(width, height);
+                stage.settle(|ctx| app.draw(ctx));
+                act(&mut stage, &mut app);
+                stage.save(&out.join(format!("{name}-{width}.bmp")));
+            };
+            let on = |mut app: CoachApp, screen: Screen| {
+                app.go_to(screen);
+                app
+            };
+            let idle = |_: &mut Stage, _: &mut CoachApp| {};
+            let bottom = |stage: &mut Stage, app: &mut CoachApp| {
+                stage.scroll(600.0, 300.0, 5000.0, |ctx| app.draw(ctx));
+            };
+
+            shoot("home", learner("2.1", 1), &idle);
+            shoot("home-setup", learner("2.1", 1), &|stage, app| {
+                bottom(stage, app);
+                app.tools = result(false, "1 tool is missing", "Azure CLI: found\nDocker: not on PATH");
+                stage.click_text("Setup", |ctx| app.draw(ctx));
+                bottom(stage, app);
+            });
+            shoot("jump", learner("2.1", 1), &|stage, app| {
+                app.pending_jump = Some(3);
+                stage.settle(|ctx| app.draw(ctx));
+            });
+            shoot("lesson-notes", learner("2.1", 1), &|stage, app| {
+                stage.click_text("Continue", |ctx| app.draw(ctx));
+            });
+            shoot("lesson-mission", on(learner("2.2", 0), Screen::Lesson), &idle);
+            shoot("lesson-lab", on(learner("2.2", 4), Screen::Lesson), &idle);
+            shoot("lesson-lab-open", on(learner("2.2", 4), Screen::Lesson), &|stage, app| {
+                app.paste_draft = "SkuNotAvailable".into();
+                app.coach_notes = coach::coach_paste("SkuNotAvailable", "", "");
+                bottom(stage, app);
+                stage.click_text("Get feedback on what you ran", |ctx| app.draw(ctx));
+                bottom(stage, app);
+                let vars = "Lab variables (3)";
+                stage.click_text(vars, |ctx| app.draw(ctx));
+                bottom(stage, app);
+            });
+            shoot("lesson-failed", on(learner("2.2", 4), Screen::Lesson), &|stage, app| {
+                app.check = result(false, "nsg-app is not attached to snet-app", "Until it is attached, snet-app does not use its rules. Run the subnet update from this lesson, then check again.");
+                app.check_arrived = true;
+                stage.settle(|ctx| app.draw(ctx));
+            });
+            shoot("lesson-passed", on(learner("2.2", 4), Screen::Lesson), &|stage, app| {
+                app.check = result(true, "Check passed", "nsg-app is attached to snet-app, and allow-ssh-myip allows SSH only from 203.0.113.7/32.");
+                app.check_arrived = true;
+                stage.settle(|ctx| app.draw(ctx));
+            });
+            shoot("lesson-break", on(learner("6.4", 7), Screen::Lesson), &bottom);
+            shoot("lesson-pass2", {
+                let mut app = on(learner("2.2", 2), Screen::Lesson);
+                app.progress.pass = 2;
+                app
+            }, &idle);
+            shoot("quiz", learner("2.1", 1), &|stage, app| {
+                stage.click_text("Quiz", |ctx| app.draw(ctx));
+                app.quiz.as_mut().unwrap().selected = Some(1);
+                stage.settle(|ctx| app.draw(ctx));
+            });
+            shoot("quiz-wrong", learner("2.1", 1), &|stage, app| {
+                stage.click_text("Quiz", |ctx| app.draw(ctx));
+                let quiz = app.quiz.as_mut().unwrap();
+                quiz.selected = Some((quiz.answer + 1) % 4);
+                app.reveal_answer();
+                stage.settle(|ctx| app.draw(ctx));
+            });
+            shoot("notes", on(learner("2.1", 1), Screen::Journal), &idle);
+            shoot("glossary", on(learner("2.1", 1), Screen::Glossary), &idle);
+            shoot("references", on(learner("2.1", 1), Screen::Refs), &idle);
+            shoot("leftovers", on(learner("2.1", 1), Screen::Cost), &|stage, app| {
+                let list: String = (1..=40)
+                    .map(|n| format!("rg-p2-network  resource-{n}  Microsoft.Network/virtualNetworks\n"))
+                    .collect();
+                app.leftovers = result(true, "Leftover groups", &list);
+                stage.settle(|ctx| app.draw(ctx));
+                bottom(stage, app);
+            });
+            shoot("notice", learner("2.1", 1), &|stage, app| {
+                app.notice = Some(Notice {
+                    tone: Tone::Warn,
+                    text: "progress.json could not be read (expected value at line 1 column 1). The last backup was loaded. The damaged file was kept as progress.json.damaged-1798513380.".into(),
+                    sticky: true,
+                });
+                stage.settle(|ctx| app.draw(ctx));
+            });
+        }
+    }
+
+    #[test]
+    fn note_headings_are_readable() {
+        let course = course();
+        assert!(note_heading(Some(&course), "1:0.3").starts_with("Pass 1, Lesson 0.3: "));
+        assert!(note_heading(Some(&course), "2:0.3:4").starts_with("Pass 2, Lesson 0.3, step 5: "));
+        assert_eq!(note_heading(None, "odd"), "odd");
     }
 }

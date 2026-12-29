@@ -4,7 +4,7 @@ Hands-on tutor for [Azure-Spring-Microservices-Roadmap.md](../Azure-Spring-Micro
 
 You type every `az` command in PowerShell. The app gives a mission, waits while you work, checks with read-only Azure CLI calls, and explains after you have seen the result. You can paste a command and its output for coaching. After a planned break, you write what failed. At the end of each phase, one MCQ checks what you just built. Difficulty rises with the quiz streak and the daily streak. A miss resets the quiz streak. Pass 2 and Pass 3 hide the commands and ask for more depth.
 
-Keep one PowerShell window so `$RG`, `$LOCATION`, and the other lab names stay alive. The right panel lists the variables for the open lesson. Glossary in the left nav explains VNet, NSG, CIDR, data plane, managed identity, private endpoint, Workload Identity, and Gateway API.
+Keep one PowerShell window so `$RG`, `$LOCATION`, and the other lab names stay alive. Each lesson has a Lab variables section that lists them. Glossary in the left nav explains VNet, NSG, CIDR, data plane, managed identity, private endpoint, Workload Identity, and Gateway API.
 
 ## Install
 
@@ -34,6 +34,14 @@ cargo build --release
 .\target\release\azure-coach.exe
 ```
 
-Progress is stored in `%LOCALAPPDATA%\AzureCoach\progress.json`.
+Progress is stored in `%LOCALAPPDATA%\AzureCoach\progress.json`. The previous save is kept next to it as `progress.json.bak`, and is loaded if the main file is damaged.
 
-If you already finished earlier labs, Home has **Already finished earlier phases?** Pick the phase you want to start. The app asks you to confirm, then marks the earlier lessons done for this pass.
+To look at every screen after a UI change, without opening a window:
+
+```powershell
+cargo test render_screens -- --ignored
+```
+
+The images are written to `target\snapshots`.
+
+If you already finished earlier labs, open **Setup** at the bottom of Home and find **Already finished earlier phases?** Pick the phase you want to start. The app asks you to confirm, then marks the earlier lessons done for this pass.

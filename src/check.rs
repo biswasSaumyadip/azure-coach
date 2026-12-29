@@ -40,6 +40,18 @@ pub fn run_check(check: &str) -> CheckResult {
             let (rg, name) = split_pair(rest);
             named_resource(rg, "Microsoft.Network/virtualNetworks", name)
         }
+        other if other.starts_with("subnet_exists:") => {
+            match split_fields(other.trim_start_matches("subnet_exists:")) {
+                Some([rg, vnet, subnet]) => subnet_exists(rg, vnet, subnet),
+                None => malformed(other),
+            }
+        }
+        other if other.starts_with("nsg_locked:") => {
+            match split_fields(other.trim_start_matches("nsg_locked:")) {
+                Some([rg, vnet, subnet, nsg, rule]) => nsg_locked(rg, vnet, subnet, nsg, rule),
+                None => malformed(other),
+            }
+        }
         other if other.starts_with("vm_exists:") => {
             let rest = other.trim_start_matches("vm_exists:");
             let (rg, name) = split_pair(rest);
@@ -131,6 +143,22 @@ fn split_pair(s: &str) -> (&str, &str) {
         Some((a, b)) => (a, b),
         None => (s, ""),
     }
+}
+
+/// Split "a:b:c" into exactly N non-empty fields.
+fn split_fields<const N: usize>(s: &str) -> Option<[&str; N]> {
+    let fields: Vec<&str> = s.split(':').map(str::trim).collect();
+    if fields.iter().any(|f| f.is_empty()) {
+        return None;
+    }
+    fields.try_into().ok()
+}
+
+fn malformed(check: &str) -> CheckResult {
+    CheckResult::fail(
+        "This check is written wrong",
+        format!("The lesson file has a check Azure Coach cannot read: {check}"),
+    )
 }
 
 fn logged_in() -> CheckResult {
@@ -299,6 +327,112 @@ fn named_resource(rg: &str, ty: &str, name: &str) -> CheckResult {
     }
 }
 
+fn show_subnet(rg: &str, vnet: &str, subnet: &str) -> Result<serde_json::Value, String> {
+    az_json(&[
+        "network", "vnet", "subnet", "show", "-g", rg, "--vnet-name", vnet, "-n", subnet, "-o", "json",
+    ])
+}
+
+fn subnet_exists(rg: &str, vnet: &str, subnet: &str) -> CheckResult {
+    match show_subnet(rg, vnet, subnet) {
+        Ok(v) => CheckResult::pass(match subnet_range(&v) {
+            Some(range) => format!("{subnet} exists in {vnet} with range {range}."),
+            None => format!("{subnet} exists in {vnet}."),
+        }),
+        Err(e) => CheckResult::fail(
+            format!("{subnet} not found in {vnet}"),
+            format!("Create {subnet} in {vnet}, then check again.\n{e}"),
+        ),
+    }
+}
+
+/// The subnet must use this NSG, and the rule must allow SSH from one address only.
+fn nsg_locked(rg: &str, vnet: &str, subnet: &str, nsg: &str, rule: &str) -> CheckResult {
+    let subnet_json = match show_subnet(rg, vnet, subnet) {
+        Ok(v) => v,
+        Err(e) => return CheckResult::fail(format!("{subnet} not found in {vnet}"), e),
+    };
+    if !uses_nsg(&subnet_json, nsg) {
+        return CheckResult::fail(
+            format!("{nsg} is not attached to {subnet}"),
+            format!("Until it is attached, {subnet} does not use its rules. Run the subnet update from this lesson, then check again."),
+        );
+    }
+    let rule_json = match az_json(&[
+        "network", "nsg", "rule", "show", "-g", rg, "--nsg-name", nsg, "-n", rule, "-o", "json",
+    ]) {
+        Ok(v) => v,
+        Err(e) => return CheckResult::fail(format!("Rule {rule} not found in {nsg}"), e),
+    };
+    match ssh_source(&rule_json) {
+        Ok(source) => CheckResult::pass(format!(
+            "{nsg} is attached to {subnet}, and {rule} allows SSH only from {source}."
+        )),
+        Err(problem) => CheckResult::fail(format!("{rule} is not locked down"), problem),
+    }
+}
+
+fn subnet_range(subnet: &serde_json::Value) -> Option<String> {
+    one_or_many(subnet, "addressPrefix", "addressPrefixes")
+        .first()
+        .map(|s| s.to_string())
+}
+
+fn uses_nsg(subnet: &serde_json::Value, nsg: &str) -> bool {
+    subnet
+        .pointer("/networkSecurityGroup/id")
+        .and_then(|id| id.as_str())
+        .and_then(|id| id.rsplit('/').next())
+        .map(|name| name.eq_ignore_ascii_case(nsg))
+        .unwrap_or(false)
+}
+
+/// The single /32 address allowed to reach port 22, or what is wrong with the rule.
+fn ssh_source(rule: &serde_json::Value) -> Result<String, String> {
+    let is = |key: &str, want: &str| {
+        rule.get(key)
+            .and_then(|v| v.as_str())
+            .map(|v| v.eq_ignore_ascii_case(want))
+            .unwrap_or(false)
+    };
+    if !is("access", "Allow") || !is("direction", "Inbound") {
+        return Err("The rule should allow inbound traffic.".into());
+    }
+    let ports = one_or_many(rule, "destinationPortRange", "destinationPortRanges");
+    if ports != ["22"] {
+        return Err(format!(
+            "The rule should open port 22 only. It opens: {}.",
+            ports.join(", ")
+        ));
+    }
+    let sources = one_or_many(rule, "sourceAddressPrefix", "sourceAddressPrefixes");
+    let one_address = |s: &str| {
+        s.strip_suffix("/32")
+            .map(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok())
+            .unwrap_or(false)
+    };
+    match sources.as_slice() {
+        [source] if one_address(source) => Ok(source.to_string()),
+        _ => Err(format!(
+            "The source should be your public IP followed by /32, which means one address. It is: {}.",
+            if sources.is_empty() { "empty".into() } else { sources.join(", ") }
+        )),
+    }
+}
+
+/// Azure returns either a single value or a list for prefixes and ports.
+fn one_or_many<'a>(v: &'a serde_json::Value, one: &str, many: &str) -> Vec<&'a str> {
+    let single = v.get(one).and_then(|x| x.as_str()).filter(|s| !s.is_empty());
+    let list = v.get(many).and_then(|x| x.as_array()).into_iter().flatten();
+    let mut all: Vec<&str> = single.into_iter().collect();
+    for item in list.filter_map(|x| x.as_str()) {
+        if !all.contains(&item) {
+            all.push(item);
+        }
+    }
+    all
+}
+
 fn identity_exists(rg: &str, name: &str) -> CheckResult {
     named_resource(rg, "Microsoft.ManagedIdentity/userAssignedIdentities", name)
 }
@@ -409,28 +543,40 @@ pub fn scan_tools() -> CheckResult {
     }
     CheckResult {
         ok: missing == 0,
-        title: if missing == 0 {
-            "Lab tools found".into()
-        } else {
-            format!("{missing} tool(s) missing")
+        title: match missing {
+            0 => "Lab tools found".into(),
+            1 => "1 tool is missing".into(),
+            n => format!("{n} tools are missing"),
         },
         detail: lines.join("\n"),
     }
 }
 
 fn tool_present(bin: &str) -> bool {
+    // where.exe exits 0 only when the tool is on PATH, and it does not start the tool.
     let mut cmd = if cfg!(windows) {
-        let mut c = Command::new("cmd");
-        c.args(["/C", bin, "--version"]);
+        let mut c = quiet_command("where.exe");
+        c.arg(bin);
         c
     } else {
-        let mut c = Command::new(bin);
+        let mut c = quiet_command(bin);
         c.arg("--version");
         c
     };
-    cmd.output()
-        .map(|o| o.status.success() || !o.stdout.is_empty() || !o.stderr.is_empty())
-        .unwrap_or(false)
+    cmd.output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// A child process that does not flash a console window over the app.
+fn quiet_command(program: &str) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 fn leftovers() -> CheckResult {
@@ -516,11 +662,11 @@ fn az_json(args: &[&str]) -> Result<serde_json::Value, String> {
 fn az_command() -> Command {
     // On Windows the CLI is often az.cmd
     if cfg!(windows) {
-        let mut c = Command::new("cmd");
+        let mut c = quiet_command("cmd");
         c.args(["/C", "az"]);
         c
     } else {
-        Command::new("az")
+        quiet_command("az")
     }
 }
 
@@ -569,5 +715,83 @@ mod tests {
         assert!(is_read_only(&["policy", "assignment", "list", "-o", "json"]));
         assert!(!is_read_only(&["aks", "stop", "-g", "rg", "-n", "aks"]));
         assert!(!is_read_only(&["aks", "update", "-g", "rg", "-n", "aks"]));
+        assert!(is_read_only(&["network", "vnet", "subnet", "show", "-g", "rg", "-n", "snet-app"]));
+        assert!(!is_read_only(&["network", "vnet", "subnet", "update", "-g", "rg", "-n", "snet-app"]));
+    }
+
+    #[test]
+    fn missing_tool_is_reported_missing() {
+        assert!(!tool_present("azure-coach-no-such-tool"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn present_tool_is_found() {
+        assert!(tool_present("cmd"));
+    }
+
+    fn rule(source: &str, port: &str) -> serde_json::Value {
+        serde_json::json!({
+            "access": "Allow",
+            "direction": "Inbound",
+            "destinationPortRange": port,
+            "destinationPortRanges": [],
+            "sourceAddressPrefix": source,
+            "sourceAddressPrefixes": [],
+            "protocol": "Tcp"
+        })
+    }
+
+    #[test]
+    fn ssh_rule_passes_only_for_one_address_on_port_22() {
+        assert_eq!(ssh_source(&rule("203.0.113.7/32", "22")).unwrap(), "203.0.113.7/32");
+        for source in ["*", "0.0.0.0/0", "Internet", "203.0.113.0/24", "/32", "2001:db8::/32", ""] {
+            assert!(ssh_source(&rule(source, "22")).is_err(), "{source}");
+        }
+        for port in ["*", "22-80", "3389"] {
+            assert!(ssh_source(&rule("203.0.113.7/32", port)).is_err(), "{port}");
+        }
+    }
+
+    #[test]
+    fn ssh_rule_reads_list_fields_and_rejects_extra_sources() {
+        let mut listed = rule("", "");
+        listed["sourceAddressPrefixes"] = serde_json::json!(["203.0.113.7/32"]);
+        listed["destinationPortRanges"] = serde_json::json!(["22"]);
+        assert!(ssh_source(&listed).is_ok());
+        listed["sourceAddressPrefixes"] = serde_json::json!(["203.0.113.7/32", "198.51.100.0/24"]);
+        assert!(ssh_source(&listed).is_err());
+    }
+
+    #[test]
+    fn ssh_rule_must_be_inbound_allow() {
+        let mut denied = rule("203.0.113.7/32", "22");
+        denied["access"] = "Deny".into();
+        assert!(ssh_source(&denied).is_err());
+        let mut outbound = rule("203.0.113.7/32", "22");
+        outbound["direction"] = "Outbound".into();
+        assert!(ssh_source(&outbound).is_err());
+    }
+
+    #[test]
+    fn nsg_must_be_attached_to_the_subnet() {
+        let id = "/subscriptions/x/resourceGroups/rg-p2-network/providers/Microsoft.Network/networkSecurityGroups/nsg-app";
+        let attached = serde_json::json!({
+            "addressPrefix": "10.10.1.0/24",
+            "networkSecurityGroup": { "id": id }
+        });
+        assert!(uses_nsg(&attached, "nsg-app"));
+        assert!(!uses_nsg(&attached, "app"));
+        assert!(!uses_nsg(&serde_json::json!({ "networkSecurityGroup": null }), "nsg-app"));
+        assert_eq!(subnet_range(&attached).as_deref(), Some("10.10.1.0/24"));
+    }
+
+    #[test]
+    fn check_fields_must_all_be_there() {
+        assert_eq!(split_fields::<3>("rg:vnet:subnet"), Some(["rg", "vnet", "subnet"]));
+        assert_eq!(split_fields::<3>("rg:vnet"), None);
+        assert_eq!(split_fields::<3>("rg::subnet"), None);
+        assert!(!run_check("subnet_exists:rg:vnet").ok);
+        assert!(!run_check("nsg_locked:rg:vnet:subnet:nsg").ok);
     }
 }

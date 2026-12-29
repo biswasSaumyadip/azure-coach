@@ -38,7 +38,7 @@ title = "Create the VNet and snet-app"
 body = "10.10.0.0/16 is the whole VNet. snet-app takes 10.10.1.0/24, the slice where the VM will live."
 command = "az network vnet create -g $RG -n vnet-learn --address-prefixes 10.10.0.0/16 `\n  --subnet-name snet-app --subnet-prefixes 10.10.1.0/24"
 hint = "az network vnet create with vnet-learn, 10.10.0.0/16, snet-app 10.10.1.0/24"
-check = "vnet_exists:rg-p2-network:vnet-learn"
+check = "subnet_exists:rg-p2-network:vnet-learn:snet-app"
 look_for = ["vnet-learn", "snet-app"]
 
 [[steps]]
@@ -47,7 +47,7 @@ title = "Add snet-pe"
 body = "snet-pe is the second slice, 10.10.2.0/24. The private endpoint will live here in Lesson 2.5. Create it now so the drawing and the VNet match."
 command = "az network vnet subnet create -g $RG --vnet-name vnet-learn -n snet-pe --address-prefixes 10.10.2.0/24"
 hint = "az network vnet subnet create snet-pe 10.10.2.0/24"
-check = "vnet_exists:rg-p2-network:vnet-learn"
+check = "subnet_exists:rg-p2-network:vnet-learn:snet-pe"
 look_for = ["snet-pe"]
 
 [[steps]]
@@ -60,7 +60,7 @@ The NSG is a rule list. After you create the allow-ssh rule, attach nsg-app to s
 """
 command = "$MYIP = (Invoke-RestMethod https://api.ipify.org)\naz network nsg create -g $RG -n nsg-app\naz network nsg rule create -g $RG --nsg-name nsg-app -n allow-ssh-myip --priority 100 `\n  --source-address-prefixes \"$MYIP/32\" --destination-port-ranges 22 --protocol Tcp --access Allow\naz network vnet subnet update -g $RG --vnet-name vnet-learn -n snet-app --network-security-group nsg-app"
 hint = "Create nsg-app, allow SSH from $MYIP/32, attach the NSG to snet-app"
-check = "vnet_exists:rg-p2-network:vnet-learn"
+check = "nsg_locked:rg-p2-network:vnet-learn:snet-app:nsg-app:allow-ssh-myip"
 look_for = ["nsg-app", "allow-ssh-myip"]
 
 [[steps]]
@@ -69,7 +69,7 @@ title = "Confirm the NSG"
 body = "snet-app shows nsg-app, and the allow rule source is your IP with /32."
 command = "az network vnet subnet show -g $RG --vnet-name vnet-learn -n snet-app --query networkSecurityGroup.id -o tsv\naz network nsg rule show -g $RG --nsg-name nsg-app -n allow-ssh-myip --query \"{source:sourceAddressPrefix, port:destinationPortRange, access:access}\" -o json"
 hint = "Show the subnet NSG id, then the allow-ssh-myip rule source"
-check = "self"
+check = "nsg_locked:rg-p2-network:vnet-learn:snet-app:nsg-app:allow-ssh-myip"
 look_for = ["nsg-app", "/32"]
 
 [[steps]]
