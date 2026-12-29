@@ -1,5 +1,5 @@
 #define MyAppName "Azure Coach"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.4.0"
 #define MyAppPublisher "Azure Coach"
 #define MyAppExeName "azure-coach.exe"
 

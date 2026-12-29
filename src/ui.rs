@@ -975,7 +975,7 @@ impl CoachApp {
             }
         }
         self.notes_part(ui, p, &lesson, step, last);
-        self.folded_parts(ui, p, &lesson, step);
+        self.folded_parts(ui, p, &course, &lesson, step);
         self.check_part(ui, p, step);
     }
 
@@ -1039,7 +1039,7 @@ impl CoachApp {
     }
 
     /// Useful extras that should not compete with the step itself.
-    fn folded_parts(&mut self, ui: &mut Ui, p: Palette, lesson: &Lesson, step: &Step) {
+    fn folded_parts(&mut self, ui: &mut Ui, p: Palette, course: &Course, lesson: &Lesson, step: &Step) {
         let hands_on = is_hands_on(step);
         let commands: Vec<&str> = lesson
             .steps
@@ -1082,15 +1082,31 @@ impl CoachApp {
         }
         if !vars.is_empty() {
             let label = format!("Lab variables ({})", vars.len());
-            fold(ui, ("vars", &lesson.id), &label, |ui| {
+            let script = vars::restore_script(course, &lesson.id, self.progress.current_step);
+            fold(ui, ("vars", place), &label, |ui| {
                 ui.label(w::small(p, "Set these once and keep the same PowerShell window open."));
+                if !script.is_empty() {
+                    ui.label(w::small(
+                        p,
+                        "Closed PowerShell? Copy this script and run it. It only reads.",
+                    ));
+                    w::command_block(ui, p, "PowerShell", &script);
+                }
                 for var in &vars {
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| {
                             ui.set_width(140.0);
                             ui.label(RichText::new(format!("${}", var.name)).monospace());
                         });
-                        ui.vertical(|ui| ui.label(w::small(p, var.meaning)));
+                        ui.vertical(|ui| {
+                            ui.label(w::small(p, var.meaning));
+                            if var.name == "MYIP" {
+                                ui.label(w::small(
+                                    p,
+                                    "If this IP changed, update the NSG or firewall rule that used the old one.",
+                                ));
+                            }
+                        });
                     });
                 }
             });
@@ -2070,6 +2086,9 @@ mod tests {
             };
 
             shoot("learn", learner("2.1", 1), &idle);
+            shoot("learn-phase", learner("2.1", 1), &|stage, app| {
+                stage.scroll(600.0, 400.0, 420.0, |ctx| app.draw(ctx));
+            });
             shoot("more-menu", learner("2.1", 1), &|stage, app| {
                 stage.click_text("More", |ctx| app.draw(ctx));
             });
@@ -2099,6 +2118,15 @@ mod tests {
                 bottom(stage, app);
                 let vars = "Lab variables (3)";
                 stage.click_text(vars, |ctx| app.draw(ctx));
+                bottom(stage, app);
+            });
+            shoot("lesson-vars", on(learner("2.5", 2), Screen::Lesson), &|stage, app| {
+                bottom(stage, app);
+                let vars = format!(
+                    "Lab variables ({})",
+                    vars::vars_for_lesson(app.lesson().unwrap()).len()
+                );
+                stage.click_text(&vars, |ctx| app.draw(ctx));
                 bottom(stage, app);
             });
             shoot("lesson-failed", on(learner("2.2", 4), Screen::Lesson), &|stage, app| {

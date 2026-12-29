@@ -60,6 +60,7 @@ impl Stage {
             modifiers: Default::default(),
         };
         self.frame(vec![Event::PointerMoved(pos2(x, y)), wheel], &mut draw);
+        self.frame(vec![Event::PointerGone], &mut draw);
         self.settle(draw);
     }
 

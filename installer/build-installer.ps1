@@ -41,7 +41,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup compile failed"
 }
 
-$setup = Join-Path $dist "AzureCoach-Setup-0.3.0.exe"
+$setup = Join-Path $dist "AzureCoach-Setup-0.4.0.exe"
 if (-not (Test-Path $setup)) {
     throw "Installer was not created: $setup"
 }
