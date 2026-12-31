@@ -14,6 +14,7 @@ use crate::glossary;
 use crate::mcq;
 use crate::model::{pass_name, Course, Lesson, Mcq, Progress, Step, StepKind};
 use crate::progress::{self, Loaded};
+use crate::shortcuts::{self, Action, Keymap};
 use crate::theme::{self, Palette, RADIUS};
 use crate::vars;
 use crate::widgets::{self as w, Answer, LessonMark, Tone};
@@ -65,6 +66,7 @@ enum Screen {
     Journal,
     Refs,
     Glossary,
+    Shortcuts,
 }
 
 struct QuizSession {
@@ -138,6 +140,9 @@ pub struct CoachApp {
     notice: Option<Notice>,
     quiz: Option<QuizSession>,
     pending_jump: Option<u8>,
+    shortcuts: Keymap,
+    shortcut_path: Option<PathBuf>,
+    rebinding: Option<Action>,
 }
 
 // State and actions.
@@ -150,6 +155,8 @@ impl CoachApp {
             can_save,
         } = progress::load_from(&path);
         let mut app = Self::with(content::load_course(), progress, can_save.then_some(path));
+        app.shortcuts = shortcuts::load_from(&shortcuts::shortcuts_path());
+        app.shortcut_path = can_save.then(shortcuts::shortcuts_path);
         app.notice = notice.map(|text| Notice {
             tone: Tone::Warn,
             text,
@@ -188,6 +195,9 @@ impl CoachApp {
             notice: None,
             quiz: None,
             pending_jump: None,
+            shortcuts: Keymap::defaults(),
+            shortcut_path: None,
+            rebinding: None,
         };
         app.open_phase = app.lesson().map(|l| l.phase);
         app.sync_reviews();
@@ -366,6 +376,7 @@ impl CoachApp {
             Some(Screen::Lesson) => "Back to lesson",
             Some(Screen::Learn) => "Back to Learn",
             Some(Screen::Glossary) => "Back to glossary",
+            Some(Screen::Shortcuts) => "Back to shortcuts",
             Some(Screen::Journal) => "Back to notes",
             Some(Screen::Refs) => "Back to references",
             Some(Screen::Cost) => "Back to leftover scan",
@@ -675,9 +686,7 @@ impl CoachApp {
             // The learner went to PowerShell. Keep what they typed.
             self.save_drafts();
         }
-        if ctx.input(|i| i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft)) {
-            self.go_back();
-        }
+        self.handle_shortcuts(ctx);
         let p = theme::palette();
         egui::TopBottomPanel::top("top")
             .frame(Frame::new().fill(p.page).inner_margin(Margin::symmetric(20, 10)))
@@ -715,6 +724,7 @@ impl CoachApp {
                 Screen::Journal => w::page(ui, "journal", |ui| self.journal(ui, p)),
                 Screen::Refs => w::page(ui, "refs", |ui| refs(ui, p)),
                 Screen::Glossary => w::page(ui, "glossary", |ui| self.glossary_view(ui, p)),
+                Screen::Shortcuts => w::page(ui, "shortcuts", |ui| self.shortcuts_view(ui, p)),
             });
         self.jump_confirm(ctx, p);
     }
@@ -730,7 +740,7 @@ impl CoachApp {
             if self.show_back() {
                 ui.add_space(6.0);
                 if w::quiet_button(ui, p, self.back_label())
-                    .on_hover_text("Alt+Left also goes back.")
+                    .on_hover_text(format!("{} also goes back.", self.shortcuts.display(Action::Back)))
                     .clicked()
                 {
                     self.go_back();
@@ -758,7 +768,7 @@ impl CoachApp {
     }
 
     fn more_menu(&mut self, ui: &mut Ui, p: Palette) {
-        let selected = matches!(self.screen, Screen::Refs | Screen::Cost);
+        let selected = matches!(self.screen, Screen::Refs | Screen::Cost | Screen::Shortcuts);
         let title = if selected {
             RichText::new("More").color(p.accent).family(theme::semibold())
         } else {
@@ -772,6 +782,10 @@ impl CoachApp {
             }
             if ui.button("Leftover scan").clicked() {
                 self.go_to(Screen::Cost);
+                ui.close_menu();
+            }
+            if ui.button("Keyboard shortcuts").clicked() {
+                self.go_to(Screen::Shortcuts);
                 ui.close_menu();
             }
         });
@@ -1587,6 +1601,302 @@ impl CoachApp {
         }
     }
 
+    fn shortcuts_view(&mut self, ui: &mut Ui, p: Palette) {
+        w::title(ui, "Keyboard shortcuts");
+        w::subtitle(
+            ui,
+            p,
+            "Click a row, then press the new keys. Esc cancels. A chord already used by another action is rejected. Shortcuts stay off while you type in a box.",
+        );
+        if w::quiet_button(ui, p, "Reset to defaults").clicked() {
+            self.shortcuts.reset();
+            self.rebinding = None;
+            self.persist_shortcuts();
+            self.say(Tone::Info, "Shortcuts restored to the defaults.");
+        }
+        ui.add_space(10.0);
+        let mut current_group = "";
+        for action in Action::ALL {
+            if action.group() != current_group {
+                current_group = action.group();
+                w::section(ui, current_group);
+            }
+            ui.horizontal(|ui| {
+                ui.set_min_height(28.0);
+                ui.label(action.label());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let waiting = self.rebinding == Some(action);
+                    let label = if waiting {
+                        "Press keys…".to_string()
+                    } else {
+                        self.shortcuts.display(action)
+                    };
+                    if ui
+                        .add(egui::Button::new(label).selected(waiting).min_size(egui::vec2(140.0, 0.0)))
+                        .clicked()
+                    {
+                        self.rebinding = Some(action);
+                    }
+                });
+            });
+            ui.separator();
+        }
+    }
+
+    fn persist_shortcuts(&mut self) {
+        let Some(path) = &self.shortcut_path else {
+            return;
+        };
+        if let Err(e) = shortcuts::save_to(path, &self.shortcuts) {
+            self.say(Tone::Warn, format!("Could not save shortcuts: {e}"));
+        }
+    }
+
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        let pressed = ctx.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } => Some((*key, *modifiers)),
+                _ => None,
+            })
+        });
+        let Some((key, modifiers)) = pressed else {
+            return;
+        };
+        if let Some(action) = self.rebinding {
+            ctx.input_mut(|i| {
+                i.consume_key(modifiers, key);
+            });
+            if key == egui::Key::Escape {
+                self.rebinding = None;
+                return;
+            }
+            let Some(chord) = shortcuts::chord_from_event(key, modifiers) else {
+                return;
+            };
+            match self.shortcuts.set(action, chord) {
+                Ok(()) => {
+                    self.rebinding = None;
+                    self.persist_shortcuts();
+                    self.say(
+                        Tone::Good,
+                        format!("{} is now {}.", action.label(), self.shortcuts.display(action)),
+                    );
+                }
+                Err(err) => self.say(Tone::Warn, err),
+            }
+            return;
+        }
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        let Some(action) = self.shortcuts.action_for(key, modifiers) else {
+            return;
+        };
+        if self.run_shortcut(action, ctx) {
+            ctx.input_mut(|i| {
+                i.consume_key(modifiers, key);
+            });
+        }
+    }
+
+    fn run_shortcut(&mut self, action: Action, ctx: &egui::Context) -> bool {
+        match action {
+            Action::Back => {
+                if self.nav_stack.is_empty() {
+                    return false;
+                }
+                self.go_back();
+                true
+            }
+            Action::Learn => {
+                self.go_to(Screen::Learn);
+                true
+            }
+            Action::Quiz => {
+                self.open_quiz_tab();
+                true
+            }
+            Action::Notes => {
+                self.go_to(Screen::Journal);
+                true
+            }
+            Action::Glossary => {
+                self.go_to(Screen::Glossary);
+                true
+            }
+            Action::References => {
+                self.go_to(Screen::Refs);
+                true
+            }
+            Action::LeftoverScan => {
+                self.go_to(Screen::Cost);
+                true
+            }
+            Action::ShortcutSettings => {
+                self.go_to(Screen::Shortcuts);
+                true
+            }
+            Action::LessonPrimary => self.lesson_primary(),
+            Action::ToggleHint => self.toggle_hint(),
+            Action::CopyCommand => self.copy_current_command(ctx),
+            Action::PrevStep => self.step_delta(-1),
+            Action::NextStep => self.step_delta(1),
+            Action::QuizChoice1 => self.quiz_choose(0),
+            Action::QuizChoice2 => self.quiz_choose(1),
+            Action::QuizChoice3 => self.quiz_choose(2),
+            Action::QuizChoice4 => self.quiz_choose(3),
+            Action::QuizConfirm => self.quiz_confirm(),
+            Action::StartPractice => {
+                if self.screen != Screen::Quiz || self.quiz.is_some() {
+                    return false;
+                }
+                self.start_practice();
+                true
+            }
+        }
+    }
+
+    fn current_step(&self) -> Option<(Lesson, usize, Step)> {
+        let lesson = self.lesson()?.clone();
+        if lesson.steps.is_empty() {
+            return None;
+        }
+        let step_i = self.progress.current_step.min(lesson.steps.len() - 1);
+        let step = lesson.steps[step_i].clone();
+        Some((lesson, step_i, step))
+    }
+
+    fn lesson_primary(&mut self) -> bool {
+        if self.screen != Screen::Lesson {
+            return false;
+        }
+        let Some((lesson, step_i, step)) = self.current_step() else {
+            return false;
+        };
+        let last = step_i + 1 == lesson.steps.len();
+        let phase_check = last && self.is_phase_checkpoint(&lesson);
+        match self.next_action(&step) {
+            NextAction::RunCheck => {
+                self.start_check(step.check.clone());
+                true
+            }
+            NextAction::Continue if phase_check => {
+                self.start_phase_quiz(&lesson);
+                true
+            }
+            NextAction::Continue if last => {
+                self.finish_lesson(&lesson);
+                true
+            }
+            NextAction::Continue => {
+                self.move_to(self.progress.pass, &lesson.id, step_i + 1);
+                true
+            }
+            NextAction::Checking | NextAction::Answer => false,
+        }
+    }
+
+    fn toggle_hint(&mut self) -> bool {
+        if self.screen != Screen::Lesson {
+            return false;
+        }
+        let Some((_, _, step)) = self.current_step() else {
+            return false;
+        };
+        if self.progress.pass < 2 || step.command.is_empty() {
+            return false;
+        }
+        if self.hint_open {
+            self.hint_open = false;
+        } else {
+            self.hint_open = true;
+            if self.progress.pass == 3 {
+                self.progress.xp = self.progress.xp.saturating_sub(2);
+            }
+            self.progress.hints_used = self.progress.hints_used.saturating_add(1);
+            self.persist();
+        }
+        true
+    }
+
+    fn copy_current_command(&mut self, ctx: &egui::Context) -> bool {
+        if self.screen != Screen::Lesson {
+            return false;
+        }
+        let Some((_, _, step)) = self.current_step() else {
+            return false;
+        };
+        if step.command.is_empty() {
+            return false;
+        }
+        if self.progress.pass >= 2 && !self.hint_open {
+            return false;
+        }
+        ctx.copy_text(step.command);
+        self.say(Tone::Info, "Command copied.");
+        true
+    }
+
+    fn step_delta(&mut self, delta: i32) -> bool {
+        if self.screen != Screen::Lesson {
+            return false;
+        }
+        let Some((lesson, step_i, step)) = self.current_step() else {
+            return false;
+        };
+        if delta < 0 {
+            if step_i == 0 {
+                return false;
+            }
+            self.move_to(self.progress.pass, &lesson.id, step_i - 1);
+            return true;
+        }
+        let last = step_i + 1 == lesson.steps.len();
+        if last || self.next_action(&step) != NextAction::Continue {
+            return false;
+        }
+        self.move_to(self.progress.pass, &lesson.id, step_i + 1);
+        true
+    }
+
+    fn quiz_choose(&mut self, index: usize) -> bool {
+        if self.screen != Screen::Quiz {
+            return false;
+        }
+        let Some(quiz) = self.quiz.as_mut() else {
+            return false;
+        };
+        if quiz.revealed || index >= quiz.choices.len() {
+            return false;
+        }
+        quiz.selected = Some(index);
+        true
+    }
+
+    fn quiz_confirm(&mut self) -> bool {
+        if self.screen != Screen::Quiz {
+            return false;
+        }
+        let Some(quiz) = &self.quiz else {
+            return false;
+        };
+        if quiz.revealed {
+            self.advance_quiz();
+            true
+        } else if quiz.selected.is_some() {
+            self.reveal_answer();
+            true
+        } else {
+            false
+        }
+    }
+
     fn jump_confirm(&mut self, ctx: &egui::Context, p: Palette) {
         let Some(phase) = self.pending_jump else {
             return;
@@ -1930,7 +2240,16 @@ mod tests {
 
     #[test]
     fn next_waits_for_the_check_then_the_answer() {
-        let mut app = app(at("2.2", 5));
+        let look = course()
+            .lessons
+            .iter()
+            .find(|lesson| lesson.id == "2.2")
+            .unwrap()
+            .steps
+            .iter()
+            .position(|step| step.check.starts_with("nsg_locked:") && step.kind == StepKind::Look)
+            .unwrap();
+        let mut app = app(at("2.2", look));
         let mut step = step_of(&app);
         assert_eq!(step.kind, StepKind::Look);
         assert!(step.check.starts_with("nsg_locked:"));
@@ -1955,7 +2274,7 @@ mod tests {
     #[test]
     fn practice_covers_every_lesson_in_finished_phases_only() {
         let mut progress = at("2.1", 0);
-        for id in ["0.7", "1.7", "2.1"] {
+        for id in ["0.12", "1.7", "2.1"] {
             progress.completed.push(Progress::done_key(1, id));
         }
         let app = app(progress);
@@ -1968,8 +2287,8 @@ mod tests {
 
     #[test]
     fn quiz_tab_keeps_an_open_phase_check() {
-        let mut progress = at("0.7", 0);
-        progress.completed.push(Progress::done_key(1, "0.7"));
+        let mut progress = at("0.12", 0);
+        progress.completed.push(Progress::done_key(1, "0.12"));
         let mut app = app(progress);
         let lesson = app.lesson().unwrap().clone();
         app.start_phase_quiz(&lesson);
@@ -2002,7 +2321,7 @@ mod tests {
     #[test]
     fn finishing_practice_returns_to_the_quiz_start_page() {
         let mut progress = at("2.1", 0);
-        for id in ["0.7", "1.7"] {
+        for id in ["0.12", "1.7"] {
             progress.completed.push(Progress::done_key(1, id));
         }
         let mut app = app(progress);
@@ -2109,8 +2428,8 @@ mod tests {
                 stage.click_text("Continue", |ctx| app.draw(ctx));
             });
             shoot("lesson-mission", on(learner("2.2", 0), Screen::Lesson), &idle);
-            shoot("lesson-lab", on(learner("2.2", 4), Screen::Lesson), &idle);
-            shoot("lesson-lab-open", on(learner("2.2", 4), Screen::Lesson), &|stage, app| {
+            shoot("lesson-lab", on(learner("2.2", 7), Screen::Lesson), &idle);
+            shoot("lesson-lab-open", on(learner("2.2", 7), Screen::Lesson), &|stage, app| {
                 app.paste_draft = "SkuNotAvailable".into();
                 app.coach_notes = coach::coach_paste("SkuNotAvailable", "", "");
                 bottom(stage, app);
@@ -2129,12 +2448,12 @@ mod tests {
                 stage.click_text(&vars, |ctx| app.draw(ctx));
                 bottom(stage, app);
             });
-            shoot("lesson-failed", on(learner("2.2", 4), Screen::Lesson), &|stage, app| {
+            shoot("lesson-failed", on(learner("2.2", 7), Screen::Lesson), &|stage, app| {
                 app.check = result(false, "nsg-app is not attached to snet-app", "Until it is attached, snet-app does not use its rules. Run the subnet update from this lesson, then check again.");
                 app.check_arrived = true;
                 stage.settle(|ctx| app.draw(ctx));
             });
-            shoot("lesson-passed", on(learner("2.2", 4), Screen::Lesson), &|stage, app| {
+            shoot("lesson-passed", on(learner("2.2", 7), Screen::Lesson), &|stage, app| {
                 app.check = result(true, "Check passed", "nsg-app is attached to snet-app, and allow-ssh-myip allows SSH only from 203.0.113.7/32.");
                 app.check_arrived = true;
                 stage.settle(|ctx| app.draw(ctx));

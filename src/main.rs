@@ -7,6 +7,7 @@ mod glossary;
 mod mcq;
 mod model;
 mod progress;
+mod shortcuts;
 #[cfg(test)]
 mod snapshot;
 mod theme;

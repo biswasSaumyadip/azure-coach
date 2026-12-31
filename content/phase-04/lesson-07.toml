@@ -1,0 +1,67 @@
+id = "4.7"
+phase = 4
+title = "Backup is not high availability"
+roadmap_heading = "Fundamentals - Backup is not high availability"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Separate restore, stop/start, and high availability"
+body = "Lesson 4.3 stopped the server and the data survived. Lesson 4.4 restored to a new server. Those are durability and backup. High availability is staying up when a host or zone fails, without you starting a restore."
+pass2_body = "Separate restore, stop/start, and high availability. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Explain why MySQL stop/start and point-in-time restore are not high availability. If the lab server still exists, read its highAvailability mode."
+
+[[steps]]
+kind = "lab"
+title = "List any leftover MySQL servers and their HA mode"
+body = "If Phase 4 is already torn down, the list is empty. That is fine. The restore you already did is the evidence."
+command = "az mysql flexible-server list --query \"[].{name:name, state:state, ha:highAvailability.mode, rg:resourceGroup}\" -o table"
+hint = "az mysql flexible-server list with state and highAvailability.mode"
+check = "self"
+look_for = ["ha column, or an empty list after teardown"]
+
+[[steps]]
+kind = "look"
+title = "Recall what restore actually did"
+body = "Point-in-time restore created a second server. The original kept running. You then deleted the copy so you would not pay twice."
+command = "az mysql flexible-server list --query \"[].name\" -o tsv"
+hint = "List MySQL server names, or confirm none remain"
+check = "self"
+look_for = ["restored copy is gone, or no servers left"]
+
+[[steps]]
+kind = "break"
+title = "A stopped server is not a failed-over server"
+body = "Stop is a cost action. During stop, order-service cannot connect. HA would keep a standby ready so a host failure does not need you to run start."
+command = "az mysql flexible-server show -g rg-p4-mysql -n missing-server --query \"{state:state, ha:highAvailability}\" -o json"
+hint = "az mysql flexible-server show on a name that is gone, or on the lab server if it still exists"
+check = "self"
+fail_hint = "If the group is already deleted, the missing-server error is expected. If the lab server still exists, show its state and highAvailability instead."
+question = "After Lesson 4.4, why could order-service still be down even though a restore is possible?"
+look_for = ["restore takes time", "stop makes the server unreachable"]
+
+[[steps]]
+kind = "explain"
+title = "RPO, RTO, and HA are different knobs"
+body = "Backup answers: can I get the data back, and how much data can I lose? That loss window is RPO. Restore time is part of RTO, how long until the app works again. High availability answers: does the service stay up when one host or zone dies? Flexible Server HA keeps a standby, often in another zone, and fails over. Stop/start does not. LRS vs ZRS on storage is the same split: copies for durability, not an automatic app failover by themselves."
+depth = "This student lab uses Burstable MySQL without HA because HA costs more. Production order-service usually wants HA or a documented restore drill, not hope."
+stack = "If MySQL is Stopped, Hikari connections fail. A restore drill does not keep checkout alive during the outage. Design the health check and the runbook for both cases."
+
+[[steps]]
+kind = "notes"
+title = "Phase 4 fundamentals in your words"
+body = "Write: what stop/start proved; what point-in-time restore proved; what HA would prove that those two did not."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "High availability in MySQL Flexible Server"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/concepts-high-availability"
+
+[[steps.links]]
+label = "Backup and restore"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/concepts-backup-restore"

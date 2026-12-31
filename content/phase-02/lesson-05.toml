@@ -11,10 +11,15 @@ kind = "mission"
 title = "Give blob a private IP in snet-pe"
 body = """
 Two pieces, both required:
-1. Private endpoint pe-blob: a private IP in snet-pe that points at your storage account
+1. Private endpoint pe-blob: Azure puts a NIC in snet-pe. That NIC gets a private IP and a Private Link to your storage account. --group-id blob means this endpoint is for Blob, not file or queue.
 2. Private DNS zone privatelink.blob.core.windows.net: inside the VNet, the blob hostname must resolve to that 10.10.2.x address
 
-If you create the endpoint and skip DNS, the VM still looks up the public IP.
+The public name does not jump straight to an IP. After a private endpoint exists, storage DNS looks like this:
+account.blob.core.windows.net -> CNAME -> account.privatelink.blob.core.windows.net -> A record
+
+Outside the VNet, that privatelink name still ends at the public storage IP. Inside a VNet linked to the private zone, it ends at 10.10.2.x. If you create the endpoint and skip DNS, the VM still looks up the public IP.
+
+Keep using the normal blob hostname in apps. Do not point the app at the privatelink name.
 """
 pass2_body = "Give blob a private IP in snet-pe. Fill the flags yourself. Open Hint only if you stall."
 pass3_body = "Create privatelink.blob.core.windows.net, link it to vnet-learn, create pe-blob, attach the DNS zone group."
@@ -22,7 +27,7 @@ pass3_body = "Create privatelink.blob.core.windows.net, link it to vnet-learn, c
 [[steps]]
 kind = "lab"
 title = "Create the private DNS zone and link it"
-body = "The zone name must be exactly privatelink.blob.core.windows.net. The link attaches that zone to vnet-learn. -e false means registration is off; this zone is for the private endpoint records."
+body = "The zone name must be exactly privatelink.blob.core.windows.net. That is the privatelink subdomain Azure already CNAMEs blob names to. A wrong zone name never catches the lookup. The link attaches that zone to vnet-learn. -e false means VM auto-registration is off; this zone is for the private endpoint records, not for vm-test's own name."
 command = "az network private-dns zone create -g $RG -n privatelink.blob.core.windows.net\naz network private-dns link vnet create -g $RG -z privatelink.blob.core.windows.net `\n  -n link-vnet-learn -v vnet-learn -e false"
 hint = "Create the privatelink blob zone, then link it to vnet-learn"
 check = "self"
@@ -31,7 +36,7 @@ look_for = ["privatelink.blob.core.windows.net", "link-vnet-learn"]
 [[steps]]
 kind = "lab"
 title = "Create the private endpoint"
-body = "$ST_ID is the storage account from Lesson 2.4. --group-id blob means this endpoint is for Blob, not file or queue. The subnet must be snet-pe."
+body = "$ST_ID is the storage account from Lesson 2.4. --group-id blob means this endpoint is for Blob, not file or queue. The subnet must be snet-pe. Azure creates a NIC in that subnet. Creating the endpoint does not by itself close the public door."
 command = "az network private-endpoint create -g $RG -n pe-blob --vnet-name vnet-learn --subnet snet-pe `\n  --private-connection-resource-id $ST_ID --group-id blob --connection-name pe-blob-conn"
 hint = "private-endpoint create pe-blob on snet-pe, group-id blob, resource id $ST_ID"
 check = "pe_in_group:rg-p2-network"
@@ -40,18 +45,19 @@ look_for = ["pe-blob"]
 [[steps]]
 kind = "lab"
 title = "Attach DNS and list the A record"
-body = "The DNS zone group writes the A record. Then list A records. The IP should start with 10.10.2."
-command = "az network private-endpoint dns-zone-group create -g $RG --endpoint-name pe-blob -n default `\n  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob\n\naz network private-dns record-set a list -g $RG -z privatelink.blob.core.windows.net -o table"
+body = "The DNS zone group writes the A record. Then list A records. The IP should be in snet-pe, 10.10.2.4 through 10.10.2.254. Azure does not assign 10.10.2.0, .1, .2, .3, or .255. Then nslookup the blob hostname on the laptop and look for the privatelink CNAME. The laptop A answer should still be public."
+pass2_body = "Attach the DNS zone group, list the A record, and confirm the private endpoint IP is an Azure-usable address in 10.10.2.0/24. Then nslookup from the laptop and find the privatelink CNAME."
+command = "az network private-endpoint dns-zone-group create -g $RG --endpoint-name pe-blob -n default `\n  --private-dns-zone privatelink.blob.core.windows.net --zone-name blob\n\naz network private-dns record-set a list -g $RG -z privatelink.blob.core.windows.net -o table\naz network nic list -g $RG --query \"[?contains(name, 'pe-blob') || contains(name, 'privatelink')].{name:name, privateIp:ipConfigurations[0].privateIPAddress}\" -o table\nnslookup \"$ST.blob.core.windows.net\""
 hint = "Create the DNS zone group, then list A records"
 check = "pe_in_group:rg-p2-network"
 fail_hint = "If the A record is missing, the DNS zone group was not attached."
-look_for = ["A record IP starts with 10.10.2."]
+look_for = ["A record IP in 10.10.2.4 through 10.10.2.254", "privatelink CNAME", "private endpoint NIC"]
 
 [[steps]]
 kind = "explain"
 title = "Private endpoint without private DNS still fails later"
-body = "The endpoint gives a private IP. The zone makes the blob hostname resolve to that IP inside the VNet. Miss the DNS piece and the VM still tries the public path."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "The endpoint gives a private IP on a NIC in snet-pe. The zone makes the blob hostname resolve to that IP inside the VNet. Miss the DNS piece and the VM still tries the public path. Creating the endpoint does not close public access. Lesson 2.6 does that."
+depth = "Split-horizon DNS means the same name returns different answers depending on where you ask. Public DNS follows the CNAME to a public IP. Private DNS on the linked VNet answers the privatelink name with 10.10.2.x. Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
 stack = "AKS pods use the same DNS story to reach private storage."
 
 [[steps]]

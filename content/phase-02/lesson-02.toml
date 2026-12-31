@@ -10,7 +10,7 @@ xp = 40
 kind = "mission"
 title = "Build vnet-learn and lock SSH to your IP"
 body = """
-You drew this network in 2.1. Now create the boxes.
+You drew and divided this network in 2.1. Now create the boxes.
 
 Keep one PowerShell window. $RG and $LOCATION must stay set for the rest of Phase 2.
 
@@ -18,10 +18,19 @@ What you will create, in order:
 1. Resource group rg-p2-network
 2. VNet vnet-learn with range 10.10.0.0/16, and the first subnet snet-app = 10.10.1.0/24
 3. Second subnet snet-pe = 10.10.2.0/24
-4. NSG nsg-app that allows SSH only from your public IP, then attach it to snet-app
+4. Confirm the two prefixes sit inside the /16 and do not overlap
+5. Prove that subnet create does not take --subnet-prefixes
+6. Try an overlapping subnet and read Azure's refusal
+7. NSG nsg-app that allows SSH only from your public IP /32, then attach it to snet-app
+
+Flag names that trip people:
+- az network vnet create uses --address-prefixes for the VNet and --subnet-prefixes for the first subnet
+- az network vnet subnet create uses --vnet-name and --address-prefixes. It does not accept --subnet-prefixes
+
+Before you type, you should be able to say: 10.10.0.0/16 holds 65,536 addresses, each /24 holds 256, Azure will assign 251 of those, and $MYIP/32 is one public address.
 """
-pass2_body = "Build vnet-learn, both subnets, and an NSG that allows SSH only from your public IP. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create rg-p2-network, VNet, two subnets, NSG allowing SSH only from your public IP."
+pass2_body = "Build vnet-learn, both subnets, prove the prefixes, try the wrong subnet flag, try an overlap, and lock SSH to your public IP /32. Fill the flags yourself. Open Hint only if you stall. Subnet create uses --address-prefixes, not --subnet-prefixes."
+pass3_body = "Create rg-p2-network, VNet, two subnets, prove the CIDR split, refuse an overlap, NSG allowing SSH only from your public IP."
 
 [[steps]]
 kind = "lab"
@@ -35,7 +44,13 @@ look_for = ["rg-p2-network"]
 [[steps]]
 kind = "lab"
 title = "Create the VNet and snet-app"
-body = "10.10.0.0/16 is the whole VNet. snet-app takes 10.10.1.0/24, the slice where the VM will live."
+body = """
+10.10.0.0/16 is the whole VNet: 10.10.0.0 through 10.10.255.255. snet-app takes 10.10.1.0/24, the 256-address slice where the VM will live. Azure will later assign the VM an address from 10.10.1.4 through 10.10.1.254.
+
+On this command, --address-prefixes is the VNet range and --subnet-prefixes is the first subnet. Those two flag names are not the same.
+"""
+pass2_body = "Create vnet-learn as 10.10.0.0/16 with snet-app as 10.10.1.0/24. Before you run it, write the first and last address of both ranges. Remember --subnet-prefixes is only for this VNet create."
+pass3_body = "Create the VNet /16 and snet-app /24. Write both ranges from memory."
 command = "az network vnet create -g $RG -n vnet-learn --address-prefixes 10.10.0.0/16 `\n  --subnet-name snet-app --subnet-prefixes 10.10.1.0/24"
 hint = "az network vnet create with vnet-learn, 10.10.0.0/16, snet-app 10.10.1.0/24"
 check = "subnet_exists:rg-p2-network:vnet-learn:snet-app"
@@ -44,20 +59,88 @@ look_for = ["vnet-learn", "snet-app"]
 [[steps]]
 kind = "lab"
 title = "Add snet-pe"
-body = "snet-pe is the second slice, 10.10.2.0/24. The private endpoint will live here in Lesson 2.5. Create it now so the drawing and the VNet match."
+body = """
+snet-pe is the second slice, 10.10.2.0/24, covering 10.10.2.0 through 10.10.2.255. It sits next to snet-app and shares no address with it. The private endpoint will live here in Lesson 2.5.
+
+This is a subnet create, not a VNet create. The flags are --vnet-name vnet-learn and --address-prefixes 10.10.2.0/24. --subnet-prefixes belongs only on az network vnet create.
+"""
+pass2_body = "Add snet-pe as 10.10.2.0/24 with az network vnet subnet create, --vnet-name, and --address-prefixes. Write its first and last address, then create it."
+pass3_body = "Create snet-pe 10.10.2.0/24 from memory. Use --address-prefixes."
 command = "az network vnet subnet create -g $RG --vnet-name vnet-learn -n snet-pe --address-prefixes 10.10.2.0/24"
-hint = "az network vnet subnet create snet-pe 10.10.2.0/24"
+hint = "az network vnet subnet create snet-pe --address-prefixes 10.10.2.0/24"
 check = "subnet_exists:rg-p2-network:vnet-learn:snet-pe"
 look_for = ["snet-pe"]
+
+[[steps]]
+kind = "look"
+title = "Read the prefixes Azure stored"
+body = """
+List the VNet address space and both subnet prefixes. They must match the drawing:
+- vnet-learn: 10.10.0.0/16
+- snet-app: 10.10.1.0/24
+- snet-pe: 10.10.2.0/24
+
+Then write, from those prefixes: each subnet's network address, broadcast address, and Azure usable range. 10.10.1.255 is the last address of snet-app. 10.10.2.0 is the first address of snet-pe. Adjacent is allowed. Overlap is not.
+
+Also read two subnet properties:
+- defaultOutboundAccess: on a new VNet this is false. A VM with no public IP cannot reach the internet unless you add NAT, a load balancer outbound rule, or a public IP.
+- privateEndpointNetworkPolicies: Disabled is what lets Lesson 2.5 put a private endpoint in snet-pe.
+"""
+pass2_body = "Show the VNet and subnet prefixes. From the live output, write network, broadcast, and Azure usable range for both /24s. Confirm they sit inside 10.10.0.0/16 and do not overlap. Note defaultOutboundAccess and privateEndpointNetworkPolicies."
+pass3_body = "List the live prefixes and write both subnet ranges, including Azure's five reserved addresses."
+command = "az network vnet show -g $RG -n vnet-learn --query \"{vnet:addressSpace.addressPrefixes, subnets:subnets[].{name:name, prefix:addressPrefix, defaultOutbound:defaultOutboundAccess, pePolicies:privateEndpointNetworkPolicies}}\" -o json"
+hint = "az network vnet show vnet-learn, query address space, subnet prefixes, default outbound, and private endpoint policies"
+check = "subnet_exists:rg-p2-network:vnet-learn:snet-pe"
+look_for = ["10.10.0.0/16", "10.10.1.0/24", "10.10.2.0/24"]
+
+[[steps]]
+kind = "break"
+title = "subnet create rejects --subnet-prefixes"
+body = """
+az network vnet create used --subnet-prefixes for the first subnet. That flag does not exist on az network vnet subnet create. Run the wrong flag on purpose and read unrecognized arguments.
+
+The create must fail. Do not add snet-flag-test with a corrected command on this step.
+"""
+pass2_body = "Run subnet create with --subnet-prefixes and read the error. Write which flag subnet create actually wants."
+pass3_body = "Prove subnet create rejects --subnet-prefixes. Write the command yourself."
+command = "az network vnet subnet create -g $RG --vnet-name vnet-learn -n snet-flag-test --subnet-prefixes 10.10.3.0/24"
+hint = "az network vnet subnet create with the wrong flag --subnet-prefixes"
+check = "self"
+fail_hint = "The command should fail with unrecognized arguments: --subnet-prefixes. Subnet create wants --address-prefixes."
+question = "Why did --subnet-prefixes fail here, when the VNet create in the previous step used that flag?"
+look_for = ["unrecognized arguments", "--subnet-prefixes"]
+
+[[steps]]
+kind = "break"
+title = "An overlapping subnet must fail"
+body = """
+Azure refuses a subnet whose prefix collides with one already in the VNet. Try to add snet-overlap as 10.10.1.128/25. That /25 is the upper half of snet-app: 10.10.1.128 through 10.10.1.255. It is not a new slice. It is a piece of a slice you already used.
+
+The create should fail. Read the error. Do not "fix" it by picking another overlapping prefix.
+"""
+pass2_body = "Try to create snet-overlap with 10.10.1.128/25. The create should fail. Write which existing subnet already owns those addresses, and how many addresses a /25 holds."
+pass3_body = "Prove Azure rejects an overlapping subnet prefix. Write the commands yourself."
+command = "az network vnet subnet create -g $RG --vnet-name vnet-learn -n snet-overlap --address-prefixes 10.10.1.128/25"
+hint = "az network vnet subnet create snet-overlap 10.10.1.128/25"
+check = "self"
+fail_hint = "The create should fail. 10.10.1.128/25 overlaps snet-app 10.10.1.0/24."
+question = "Why did Azure refuse 10.10.1.128/25, and which addresses in snet-app would that /25 have stolen?"
+look_for = ["overlap or conflict error", "snet-overlap was not created"]
 
 [[steps]]
 kind = "lab"
 title = "NSG: SSH only from your IP"
 body = """
-$MYIP is your current public IP. /32 means that one address.
+$MYIP is your current public IP. /32 means that one address: zero host bits, one IP.
 
-The NSG is a rule list. After you create the allow-ssh rule, attach nsg-app to snet-app. Until it is attached, the subnet does not use those rules.
+A /24 source would allow 256 addresses. 0.0.0.0/0 would allow the whole internet. The lab hole is one laptop.
+
+The NSG is a rule list. Azure evaluates rules by priority: lower number wins, from 100 to 4096. After you create the allow-ssh rule, attach nsg-app to snet-app. Until it is attached, the subnet does not use those rules.
+
+NSGs are stateful: if inbound SSH is allowed, the reply traffic is allowed too. Default rules already allow VNet-to-VNet traffic and deny internet inbound. Your rule is the one hole for SSH.
 """
+pass2_body = "Create nsg-app, allow SSH only from $MYIP/32, and attach the NSG to snet-app. Write why the source is /32 and not /24, and why the NSG must be attached to the subnet."
+pass3_body = "Create the NSG, allow SSH from your public IP /32, attach it to snet-app."
 command = "$MYIP = (Invoke-RestMethod https://api.ipify.org)\naz network nsg create -g $RG -n nsg-app\naz network nsg rule create -g $RG --nsg-name nsg-app -n allow-ssh-myip --priority 100 `\n  --source-address-prefixes \"$MYIP/32\" --destination-port-ranges 22 --protocol Tcp --access Allow\naz network vnet subnet update -g $RG --vnet-name vnet-learn -n snet-app --network-security-group nsg-app"
 hint = "Create nsg-app, allow SSH from $MYIP/32, attach the NSG to snet-app"
 check = "nsg_locked:rg-p2-network:vnet-learn:snet-app:nsg-app:allow-ssh-myip"
@@ -66,18 +149,23 @@ look_for = ["nsg-app", "allow-ssh-myip"]
 [[steps]]
 kind = "look"
 title = "Confirm the NSG"
-body = "snet-app shows nsg-app, and the allow rule source is your IP with /32."
-command = "az network vnet subnet show -g $RG --vnet-name vnet-learn -n snet-app --query networkSecurityGroup.id -o tsv\naz network nsg rule show -g $RG --nsg-name nsg-app -n allow-ssh-myip --query \"{source:sourceAddressPrefix, port:destinationPortRange, access:access}\" -o json"
-hint = "Show the subnet NSG id, then the allow-ssh-myip rule source"
+body = """
+snet-app shows nsg-app, and the allow rule source is your IP with /32. That /32 is one public address, not the VNet and not a subnet.
+
+Then list the NSG rules including defaults. Find AllowVnetInBound, DenyAllInBound, and your allow-ssh-myip at priority 100. An NSG can sit on a subnet, a NIC, or both. This lab uses the subnet. Lesson 2.3 passes --nsg '""' so Azure does not add a second NSG on the VM NIC.
+"""
+pass2_body = "Show the subnet NSG and the allow rule. Confirm the source is one IP with /32. List default rules and name DenyAllInBound."
+command = "az network vnet subnet show -g $RG --vnet-name vnet-learn -n snet-app --query networkSecurityGroup.id -o tsv\naz network nsg rule show -g $RG --nsg-name nsg-app -n allow-ssh-myip --query \"{source:sourceAddressPrefix, port:destinationPortRange, access:access}\" -o json\naz network nsg rule list -g $RG --nsg-name nsg-app --include-default --query \"[].{name:name, priority:priority, access:access, direction:direction}\" -o table"
+hint = "Show the subnet NSG id, the allow-ssh-myip rule source, then list rules with --include-default"
 check = "nsg_locked:rg-p2-network:vnet-learn:snet-app:nsg-app:allow-ssh-myip"
-look_for = ["nsg-app", "/32"]
+look_for = ["nsg-app", "/32", "DenyAllInBound"]
 
 [[steps]]
 kind = "explain"
 title = "Default deny, one hole"
-body = "The NSG is a rule list on the subnet. SSH from anywhere else should fail. If your public IP changes later, SSH will fail until you update the rule."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
-stack = "AKS nodes sit in subnets with NSGs too."
+body = "The NSG is a rule list on the subnet. SSH from anywhere else should fail. If your public IP changes later, SSH will fail until you update the rule. The VNet split is separate from that hole: subnets divide private addresses, routes decide where packets go, DNS decides which IP a name becomes, and the NSG decides who may enter."
+depth = "Prefix length is capacity. A /24 gives Azure 251 assignable addresses after the five reserved ones. AKS later needs room for nodes and pods, which is why production VNets are planned as CIDR math, not as names. Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "AKS nodes sit in subnets with NSGs too. Those node and pod IPs come from the subnet CIDR you chose."
 
 [[steps]]
 kind = "read"
@@ -86,3 +174,11 @@ title = "Read after the check"
 [[steps.links]]
 label = "Network security groups"
 url = "https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview"
+
+[[steps.links]]
+label = "Add, change, or delete a virtual network subnet"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-network-manage-subnet"
+
+[[steps.links]]
+label = "az network vnet subnet create"
+url = "https://learn.microsoft.com/cli/azure/network/vnet/subnet#az-network-vnet-subnet-create"

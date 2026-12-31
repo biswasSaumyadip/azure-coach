@@ -1,0 +1,67 @@
+id = "0.8"
+phase = 0
+title = "Name IaaS, PaaS, and SaaS from resources you already used"
+roadmap_heading = "Fundamentals - IaaS, PaaS, and SaaS"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Sort a VM, a storage account, and Azure DevOps into IaaS, PaaS, and SaaS"
+body = "Phase 0 already created a storage account. Later labs create VMs, MySQL, and AKS. This lesson names the service model behind those choices. Create nothing that costs money."
+pass2_body = "Sort a VM, a storage account, MySQL, AKS, and Azure DevOps into IaaS, PaaS, and SaaS. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Name IaaS, PaaS, and SaaS with one Azure example each from this course. Write the read-only commands yourself."
+
+[[steps]]
+kind = "lab"
+title = "List the IaaS catalog in this region"
+body = "A VM size list is the IaaS catalog. You pick CPU, RAM, and later you patch the guest OS."
+command = "$LOCATION = \"centralindia\"\naz vm list-skus -l $LOCATION --resource-type virtualMachines --query \"[?resourceType=='virtualMachines'].name\" -o tsv | Select-Object -First 8"
+hint = "Set $LOCATION, then az vm list-skus for virtualMachines in that region"
+check = "self"
+look_for = ["Standard_ VM size names"]
+
+[[steps]]
+kind = "lab"
+title = "List PaaS providers, not VM sizes"
+body = "Storage, Key Vault, and MySQL are resource providers. You do not pick the host OS for them."
+command = "az provider list --query \"[?namespace=='Microsoft.Storage' || namespace=='Microsoft.KeyVault' || namespace=='Microsoft.DBforMySQL' || namespace=='Microsoft.ContainerService'].{provider:namespace, state:registrationState}\" -o table"
+hint = "az provider list, then filter Storage, KeyVault, DBforMySQL, and ContainerService"
+check = "self"
+look_for = ["Microsoft.Storage", "Microsoft.DBforMySQL", "Microsoft.ContainerService"]
+
+[[steps]]
+kind = "break"
+title = "Storage has no SSH door"
+body = "A storage account is not a VM. Ask Azure for a VM with a storage-style name and read the failure."
+command = "az vm show -g rg-p0-basics -n stnotavm -o table"
+hint = "az vm show against a name that is not a VM"
+check = "self"
+fail_hint = "The command should fail. If rg-p0-basics is already gone, the missing group is also a valid failure. Read the error."
+question = "Why can you SSH to a VM later, but never SSH to the storage account document-service uses?"
+look_for = ["ResourceNotFound or a missing VM error"]
+
+[[steps]]
+kind = "explain"
+title = "Who manages the guest"
+body = "IaaS: you rent a VM. Azure owns the hardware. You own the OS, patches, and runtime. PaaS: Azure owns the OS and the service process. You own data, identity, and config. That is storage, Key Vault, MySQL Flexible Server, and AKS control plane. SaaS: you use the finished app. Azure DevOps Boards is SaaS. Microsoft 365 is SaaS."
+depth = "AKS is mixed: the control plane is managed, the node VMs still have a guest you can patch or leave to node OS upgrade."
+stack = "order-service on AKS is your code on a managed cluster. MySQL Flexible Server is PaaS. Do not treat them as the same kind of machine."
+
+[[steps]]
+kind = "notes"
+title = "Your words"
+body = "Write one line each: IaaS example from this course; PaaS example; SaaS example; what you still own on MySQL Flexible Server."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "What is IaaS"
+url = "https://learn.microsoft.com/azure/architecture/guide/technology-choices/compute-decision-tree"
+
+[[steps.links]]
+label = "Shared responsibility in the cloud"
+url = "https://learn.microsoft.com/azure/security/fundamentals/shared-responsibility"

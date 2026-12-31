@@ -1,0 +1,67 @@
+id = "0.10"
+phase = 0
+title = "Region, availability zone, and SLA"
+roadmap_heading = "Fundamentals - Region, availability zone, and SLA"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Print zones for centralindia, then read BlockedZones on a VM SKU"
+body = "Lesson 0.2 treated region as where a resource lives. A region contains datacenters. An availability zone is a separate datacenter group inside that region. An SLA is the uptime promise for a given deployment shape."
+pass2_body = "Print zones for centralindia, then read BlockedZones on a VM SKU. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Show whether centralindia has availability zones, print BlockedZones for a VM SKU, and say why one VM is a weaker SLA than a zone-redundant service."
+
+[[steps]]
+kind = "lab"
+title = "Ask the region for its zones"
+body = "If availabilityZoneMappings is empty, this region listing has no zones. If it prints 1, 2, 3, the region can spread resources across zones."
+command = "$LOCATION = \"centralindia\"\naz account list-locations --query \"[?name=='$LOCATION'].{region:name, zones:availabilityZoneMappings[].logicalZone}\" -o json"
+hint = "az account list-locations filtered to $LOCATION, include availabilityZoneMappings"
+check = "self"
+look_for = ["centralindia", "logical zone numbers or an empty zones list"]
+
+[[steps]]
+kind = "lab"
+title = "Read BlockedZones on VM SKUs"
+body = "This is the same SKU helper later VM labs use. BlockedZones means that size is restricted in those zones, even if the region is allowed."
+command = "(az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json) |\n  Where-Object {\n    $_.name -match '^Standard_(B[12]|D2)' -and\n    -not ($_.restrictions | Where-Object { $_.type -eq 'Location' }) -and\n    ($_.capabilities | Where-Object name -eq 'CpuArchitectureType').value -eq 'x64'\n  } |\n  Select-Object name,\n    @{N='vCPU';E={($_.capabilities | Where-Object name -eq 'vCPUs').value}},\n    @{N='RAM_GB';E={($_.capabilities | Where-Object name -eq 'MemoryGB').value}},\n    @{N='BlockedZones';E={($_.restrictions.restrictionInfo.zones) -join ','}} |\n  Sort-Object {[int]$_.vCPU}, {[double]$_.RAM_GB} |\n  Format-Table -AutoSize"
+hint = "Run the SKU helper and look at the BlockedZones column"
+check = "self"
+look_for = ["BlockedZones column", "an x64 size"]
+
+[[steps]]
+kind = "break"
+title = "A region name is not a zone"
+body = "Ask for a location named like a zone. Azure regions are names such as centralindia, not centralindia-1."
+command = "az account list-locations --query \"[?name=='centralindia-1'].name\" -o tsv"
+hint = "Query list-locations for centralindia-1"
+check = "self"
+fail_hint = "The query should print nothing. A zone is not a region you pass to -l."
+question = "What is the difference between $LOCATION = centralindia and deploying two VMs in two availability zones?"
+look_for = ["empty output"]
+
+[[steps]]
+kind = "explain"
+title = "Lab shape is not production shape"
+body = "One VM in one zone can disappear if that host or zone fails. Two VMs in two zones can survive a zone failure. Standard_LRS storage keeps copies in one datacenter. An SLA is higher when the service is deployed across zones. Student labs use one cheap VM and LRS because credit is small. That choice is cost, not high availability."
+depth = "Region pair and geo-redundancy are a further step: survive a whole region, not just a zone. This course does not build a second region."
+stack = "Phase 6 uses a one-node AKS cluster. That is a lab. Production AKS node pools usually spread across zones, and the SLA depends on that shape."
+
+[[steps]]
+kind = "notes"
+title = "Your words"
+body = "Write: region vs availability zone; what BlockedZones meant; why a single lab VM does not get the same SLA as a zone-redundant deployment."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Azure regions and availability zones"
+url = "https://learn.microsoft.com/azure/reliability/availability-zones-overview"
+
+[[steps.links]]
+label = "Service Level Agreements"
+url = "https://www.microsoft.com/licensing/docs/view/Service-Level-Agreements-SLA-for-Online-Services"

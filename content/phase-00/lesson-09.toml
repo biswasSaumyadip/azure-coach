@@ -1,0 +1,63 @@
+id = "0.9"
+phase = 0
+title = "Shared responsibility: VM patching vs managed MySQL"
+roadmap_heading = "Fundamentals - Shared responsibility"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Show one IaaS guest action and one PaaS action Azure will not give you"
+body = "Shared responsibility means the duty splits. On a VM you can patch the OS. On MySQL Flexible Server you cannot SSH in and run apt. Prove the split with read-only commands."
+pass2_body = "Show one IaaS guest action and one PaaS action Azure will not give you. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Prove that a VM has a guest OS you manage, and that MySQL Flexible Server does not offer that guest."
+
+[[steps]]
+kind = "lab"
+title = "A VM image is a guest OS you chose"
+body = "Ubuntu2404 is an OS image. Later, az vm create uses that image. You are responsible for what runs inside it, including SSH keys and patches, unless you turn on automatic guest patching."
+command = "az vm image list --publisher Canonical --offer ubuntu-24_04-lts --sku server --all --query \"[0].{publisher:publisher, offer:offer, sku:sku, version:version}\" -o json"
+hint = "az vm image list for Canonical Ubuntu 24.04"
+check = "self"
+look_for = ["Canonical", "ubuntu-24_04-lts"]
+
+[[steps]]
+kind = "lab"
+title = "MySQL Flexible Server exposes engine settings, not a guest shell"
+body = "PaaS gives you server parameters, firewall, and backups. It does not give you the host OS."
+command = "az mysql flexible-server --help | Select-String -Pattern \"parameter|firewall|backup|ssh|rdp\""
+hint = "az mysql flexible-server --help and look for parameter, firewall, backup. There is no ssh subcommand."
+check = "self"
+look_for = ["parameter", "firewall-rule or firewall", "no ssh command"]
+
+[[steps]]
+kind = "break"
+title = "Ask MySQL for a VM command"
+body = "Run a VM-only command against the MySQL CLI group. Read the error. That error is the shared-responsibility line."
+command = "az mysql flexible-server ssh -h"
+hint = "az mysql flexible-server ssh -h"
+check = "self"
+fail_hint = "This should fail. MySQL Flexible Server has no ssh command."
+question = "Who patches the MySQL host OS, and who patches Ubuntu on the Phase 1 VM?"
+look_for = ["unrecognized command or similar CLI error"]
+
+[[steps]]
+kind = "explain"
+title = "The line moves with the service model"
+body = "On IaaS you patch the guest, configure the firewall on the VM, and keep the runtime alive. On PaaS Microsoft patches the host and the engine platform. You still own schema, users, TLS settings, firewall rules, identity, and whether public access is open. A 403 on Blob is still your RBAC, not a Microsoft patch failure."
+depth = "Shared responsibility is not 'Azure is secure so I am done'. Data, identity, and network doors stay yours on every model."
+stack = "When order-service cannot reach MySQL, first ask: firewall, TLS, password or Entra, private DNS. Do not start by asking Microsoft to reboot a host you cannot see."
+
+[[steps]]
+kind = "notes"
+title = "Your words"
+body = "Write: what Microsoft owns on MySQL Flexible Server; what you still own; what you own on the Ubuntu VM that you do not own on MySQL."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Shared responsibility in the cloud"
+url = "https://learn.microsoft.com/azure/security/fundamentals/shared-responsibility"

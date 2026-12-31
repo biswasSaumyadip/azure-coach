@@ -50,5 +50,5 @@ look_for = ["public blob list fails", "VM private path still works or fails for 
 [[steps]]
 kind = "explain"
 title = "Same hostname, two worlds"
-body = "Private DNS changed the answer inside the VNet. Disabling public access closed the laptop path. Identity is still required on both paths."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Private DNS changed the answer inside the VNet. Disabling public access closed the laptop path. Identity is still required on both paths. The hostname did not change. The CNAME to privatelink is what lets one connection string work on both sides."
+depth = "Firewall rules on a public endpoint are a third door: the service stays public, and only listed IPs enter. That is not what this lesson did. This lesson closed the public door and kept the private path. Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

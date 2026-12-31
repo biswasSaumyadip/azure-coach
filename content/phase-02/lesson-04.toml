@@ -29,7 +29,8 @@ look_for = ["storage account name"]
 [[steps]]
 kind = "lab"
 title = "Laptop nslookup and container demo"
-body = "Write down the IP from nslookup. It should be a public address, not 10.10.x."
+body = "Write down the IP from nslookup. It should be a public address, not 10.10.x. That public IP belongs to the storage service, not to your VNet. Right now the blob hostname is a public DNS name that points at that public endpoint."
+pass2_body = "nslookup the blob hostname on the laptop, write the public IP, then create container demo with --auth-mode login."
 command = "nslookup \"$ST.blob.core.windows.net\"\naz storage container create --account-name $ST -n demo --auth-mode login"
 hint = "nslookup the blob hostname, then create container demo with --auth-mode login"
 check = "storage_in_group:rg-p2-network"
@@ -46,5 +47,5 @@ look_for = ["same public IP as the laptop"]
 [[steps]]
 kind = "explain"
 title = "Public path first"
-body = "You cannot see the DNS split until you have a baseline. Right now laptop and VM both see a public IP."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "You cannot see the DNS split until you have a baseline. Right now laptop and VM both see a public IP. The VM reaches that public endpoint because it still has outbound internet through its public IP. Identity is already required: --auth-mode login. Network path and identity are two different doors."
+depth = "A public storage endpoint is reachable from the internet unless you later close it. Private Link does not replace RBAC. Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."

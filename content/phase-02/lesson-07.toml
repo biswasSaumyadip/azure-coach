@@ -9,8 +9,24 @@ xp = 40
 [[steps]]
 kind = "explain"
 title = "The other two doors"
-body = "Public endpoint + firewall rules: the service stays public, only listed IPs or VNets enter. Service endpoints: the subnet is allowed into the public service. Traffic still uses the public endpoint. There is no private IP in your VNet."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = """
+You already built Private Link: a private IP in your VNet, plus private DNS.
+
+The other two doors:
+- Public endpoint + firewall rules: the service stays public, only listed IPs or VNets enter.
+- Service endpoints: the subnet is allowed into the public service. Traffic still uses the public endpoint. There is no private IP in your VNet.
+
+Name these, even though this lab does not build them:
+- Route table / UDR: override Azure system routes, for example send 0.0.0.0/0 to a firewall.
+- NAT gateway: explicit outbound internet for a private subnet, with a stable public IP you own.
+- VNet peering: join two VNets whose address spaces do not overlap.
+- Subnet delegation: reserve a subnet for a service such as MySQL Flexible Server or some AKS setups.
+- Azure CNI overlay, used later: AKS nodes take IPs from the node subnet; pods take IPs from a separate overlay range.
+
+Skip building peering, NAT, VPN, and Azure Firewall in this phase. Do not skip knowing the names.
+"""
+depth = "Service endpoints still expose the public service IP. Private endpoints put the service on your VNet. AKS overlay later means pod CIDR and node subnet CIDR are different plans. Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "order-service later needs MySQL. Flexible Server private access often wants a delegated subnet, which is why subnet purpose matters before you pick a CIDR."
 
 [[steps]]
 kind = "notes"
@@ -19,7 +35,7 @@ body = """
 You already built this path with a VM. Now redraw it with a pod.
 
 Draw:
-[AKS pod] --> private DNS lookup of the blob hostname --> 10.10.2.x --> [private endpoint] --> [storage]
+[AKS pod] --> private DNS lookup of the blob hostname --> CNAME privatelink --> 10.10.2.x --> [private endpoint NIC] --> [storage]
 
 Then write why this fails if the private endpoint exists but private DNS is missing: the pod still gets the public IP, and public access is disabled.
 """

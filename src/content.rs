@@ -87,7 +87,7 @@ mod tests {
     fn loads_all_lessons() {
         let course = load_course_from(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"))
             .expect("load content");
-        assert_eq!(course.lessons.len(), 62);
+        assert_eq!(course.lessons.len(), 68);
         assert!(course.lessons.iter().all(|l| !l.steps.is_empty()));
         assert!(!course.mcqs.is_empty());
         for lesson in &course.lessons {

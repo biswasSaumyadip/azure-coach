@@ -170,6 +170,126 @@ answer = 1
 explain = "The later phases assume that hierarchy and a quiet subscription."
 
 [[questions]]
+lesson = "0.8"
+difficulty = 1
+prompt = "A VM size list is the catalog for"
+choices = ["SaaS", "IaaS", "A DNS zone", "A budget"]
+answer = 1
+explain = "IaaS means you pick the VM size and you own the guest OS."
+
+[[questions]]
+lesson = "0.8"
+difficulty = 2
+prompt = "Azure Database for MySQL Flexible Server is"
+choices = ["IaaS, because it stores rows", "PaaS, because Azure runs the engine host", "SaaS, because you never configure TLS", "A Kubernetes Service"]
+answer = 1
+explain = "You own schema, users, firewall, and identity. You do not SSH to the MySQL host."
+
+[[questions]]
+lesson = "0.8"
+difficulty = 3
+prompt = "Azure DevOps Boards in this course is closest to"
+choices = ["IaaS", "A VM scale set", "SaaS", "A private endpoint"]
+answer = 2
+explain = "You use the finished service. You do not manage its servers."
+
+[[questions]]
+lesson = "0.9"
+difficulty = 1
+prompt = "On a Linux VM you create, guest OS patches are"
+choices = ["Always Microsoft's job only", "Your job, unless you enable a guest-patch option", "Handled by Blob soft-delete", "Done by the NSG"]
+answer = 1
+explain = "IaaS leaves the guest with you. Azure still owns the physical host."
+
+[[questions]]
+lesson = "0.9"
+difficulty = 2
+prompt = "az mysql flexible-server ssh fails because"
+choices = ["SSH keys expired", "Flexible Server is PaaS and has no guest shell", "The region is wrong", "TLS is required"]
+answer = 1
+explain = "The CLI offers parameters, firewall, and backup. It does not offer ssh."
+
+[[questions]]
+lesson = "0.9"
+difficulty = 3
+prompt = "Shared responsibility means a Blob 403 is usually"
+choices = ["A Microsoft host patch failure", "Your identity, role, or network door", "Proof that PaaS has no security", "An SLA credit"]
+answer = 1
+explain = "Microsoft can run the storage platform and still refuse your token."
+
+[[questions]]
+lesson = "0.10"
+difficulty = 1
+prompt = "An availability zone is"
+choices = ["Another name for a resource group", "A separate datacenter group inside a region", "A student Policy list", "A storage SKU"]
+answer = 1
+explain = "centralindia is a region. Zones are 1, 2, 3 inside a region that supports them."
+
+[[questions]]
+lesson = "0.10"
+difficulty = 2
+prompt = "BlockedZones on a VM SKU means"
+choices = ["The whole region is forbidden", "That size is restricted in those zones", "The VM has no public IP", "LRS is required"]
+answer = 1
+explain = "The later VM labs print BlockedZones so you do not pick a size the zone cannot take."
+
+[[questions]]
+lesson = "0.10"
+difficulty = 3
+prompt = "A one-node AKS lab cluster has a weaker availability story than a zone-spread pool because"
+choices = ["AKS cannot use zones", "One node or zone failure can take the only copy down", "SLA applies only to SaaS", "centralindia has no regions"]
+answer = 1
+explain = "Student labs choose cheap single copies. SLA follows the deployment shape."
+
+[[questions]]
+lesson = "0.11"
+difficulty = 1
+prompt = "Standard_LRS keeps copies"
+choices = ["In three Azure regions", "In one datacenter", "Only on your laptop", "In Azure DevOps"]
+answer = 1
+explain = "Locally redundant storage is three copies in one datacenter."
+
+[[questions]]
+lesson = "0.11"
+difficulty = 2
+prompt = "ZRS is stronger than LRS against"
+choices = ["A mistaken blob delete", "A zone or datacenter failure inside the region", "A bad storage account name", "An expired SAS"]
+answer = 1
+explain = "ZRS copies across availability zones. Delete retention is a different control."
+
+[[questions]]
+lesson = "0.11"
+difficulty = 3
+prompt = "This course still creates Standard_LRS because"
+choices = ["ZRS is not real", "Student credit is small; LRS is a lab cost choice, not the production default", "GRS cannot store blobs", "Policy forbids ZRS"]
+answer = 1
+explain = "document-service in production would usually want at least ZRS, often GRS."
+
+[[questions]]
+lesson = "0.12"
+difficulty = 1
+prompt = "The allowed-regions rule on this subscription is"
+choices = ["An NSG", "An Azure Policy assignment", "A storage SKU", "A Helm chart"]
+answer = 1
+explain = "Lesson 0.2 queried that assignment. Lesson 0.12 names it as Policy."
+
+[[questions]]
+lesson = "0.12"
+difficulty = 2
+prompt = "Contributor on the subscription still cannot create eastus storage here because"
+choices = ["RBAC is ignored", "Policy Deny can block a create even when RBAC allows the attempt", "eastus has no storage", "The lock is on"]
+answer = 1
+explain = "RBAC is who can try. Policy is what is allowed."
+
+[[questions]]
+lesson = "0.12"
+difficulty = 3
+prompt = "RequestDisallowedByPolicy on a pipeline create usually means"
+choices = ["Maven failed", "An assignment on the scope rejected the resource", "The Dockerfile is non-root", "KQL is required"]
+answer = 1
+explain = "Read the Policy assignment before rewriting YAML."
+
+[[questions]]
 lesson = "1.1"
 difficulty = 1
 prompt = "$ME should be"
@@ -362,6 +482,46 @@ answer = 1
 explain = "Private endpoint without private DNS is the failure you will prove later."
 
 [[questions]]
+lesson = "2.1"
+difficulty = 2
+prompt = "How many addresses are in 10.10.1.0/24?"
+choices = ["24", "32", "256", "65,536"]
+answer = 2
+explain = "/24 leaves 8 host bits. 2^8 = 256 addresses, from 10.10.1.0 through 10.10.1.255."
+
+[[questions]]
+lesson = "2.1"
+difficulty = 3
+prompt = "After Azure reserves five addresses, how many addresses can a /24 assign?"
+choices = ["256", "254", "251", "128"]
+answer = 2
+explain = "Azure keeps the network address, the broadcast address, and three more. 256 - 5 = 251. In snet-app that usable range is 10.10.1.4 through 10.10.1.254."
+
+[[questions]]
+lesson = "2.1"
+difficulty = 2
+prompt = "10.10.1.0/24 and 10.10.2.0/24 can both live in 10.10.0.0/16 because"
+choices = ["Azure ignores overlap inside a VNet", "They are adjacent /24 slices and share no address", "Each subnet is a /32", "The NSG merges them"]
+answer = 1
+explain = "snet-app is 10.10.1.0-10.10.1.255. snet-pe is 10.10.2.0-10.10.2.255. Adjacent is allowed. Overlap is not."
+
+[[questions]]
+lesson = "2.1"
+difficulty = 1
+prompt = "10.10.1.4 is a private IP because"
+choices = ["It is a /32", "It sits in RFC 1918 space and stays inside the VNet", "The NSG encrypted it", "Azure DNS assigned it"]
+answer = 1
+explain = "10.0.0.0/8 is private. A public IP is a different object, used by the laptop and later by the VM for SSH."
+
+[[questions]]
+lesson = "2.1"
+difficulty = 3
+prompt = "An NSG and a route are different because"
+choices = ["They are two names for the same rule list", "An NSG allows or denies; a route decides where the packet goes next", "Routes only work on public IPs", "NSGs replace DNS"]
+answer = 1
+explain = "Phase 2 writes NSG rules. Azure already installed system routes for the VNet."
+
+[[questions]]
 lesson = "2.2"
 difficulty = 1
 prompt = "The allow-ssh-myip rule source should be"
@@ -386,6 +546,38 @@ answer = 1
 explain = "AKS nodes sit in subnets with NSGs too."
 
 [[questions]]
+lesson = "2.2"
+difficulty = 2
+prompt = "Creating snet-overlap as 10.10.1.128/25 should fail because"
+choices = ["A /25 is illegal in Azure", "That prefix overlaps snet-app 10.10.1.0/24", "The VNet is full", "NSGs block subnet creates"]
+answer = 1
+explain = "10.10.1.128/25 is 10.10.1.128 through 10.10.1.255, the upper half of snet-app. Subnets in one VNet must not overlap."
+
+[[questions]]
+lesson = "2.2"
+difficulty = 3
+prompt = "The SSH allow rule uses $MYIP/32 because"
+choices = ["Azure NSGs only accept /32", "/32 is one public IP; /24 would allow 256 addresses", "/32 means the whole VNet", "The VM private IP is always a /32"]
+answer = 1
+explain = "/32 has zero host bits, so it names one address. The lab hole is your laptop, not a neighborhood of 256 public IPs."
+
+[[questions]]
+lesson = "2.2"
+difficulty = 1
+prompt = "az network vnet subnet create needs the prefix on"
+choices = ["--subnet-prefixes", "--address-prefixes", "--vnet-prefix", "--cidr"]
+answer = 1
+explain = "--subnet-prefixes belongs on az network vnet create. Subnet create wants --address-prefixes and --vnet-name."
+
+[[questions]]
+lesson = "2.2"
+difficulty = 3
+prompt = "On a new VNet, defaultOutboundAccess false means"
+choices = ["SSH is blocked", "A VM with no public IP, NAT, or load balancer outbound rule cannot reach the internet", "Private endpoints cannot be created", "The NSG is detached"]
+answer = 1
+explain = "New subnets are private by default. The Phase 2 VM still gets outbound internet because Lesson 2.3 attaches a public IP."
+
+[[questions]]
 lesson = "2.3"
 difficulty = 1
 prompt = "--nsg '\"\"' on az vm create is there to"
@@ -408,6 +600,14 @@ prompt = "Public IP and private IP are different because"
 choices = ["Azure assigns two names to the same address", "Public is the laptop SSH path; private is how the VNet talks", "Private IPs work on the internet", "NSGs remove private IPs"]
 answer = 1
 explain = "The private endpoint later also gets a private IP."
+
+[[questions]]
+lesson = "2.3"
+difficulty = 2
+prompt = "The VM private IP lives on"
+choices = ["The NSG", "The NIC in snet-app", "The storage account", "The public DNS zone"]
+answer = 1
+explain = "Azure attaches a network interface to the subnet. The NIC holds the private IP and, in this lab, the public IP."
 
 [[questions]]
 lesson = "2.4"
@@ -448,6 +648,14 @@ prompt = "The private DNS zone is required because"
 choices = ["It creates the VM", "It makes the blob hostname resolve to the private IP inside the VNet", "It replaces RBAC", "It opens public access"]
 answer = 1
 explain = "Miss DNS and the VM still tries the public path."
+
+[[questions]]
+lesson = "2.5"
+difficulty = 2
+prompt = "After a blob private endpoint exists, public DNS typically"
+choices = ["Deletes the blob hostname", "CNAMEs the blob hostname to privatelink.blob.core.windows.net", "Returns 10.10.2.x to the laptop", "Disables public access automatically"]
+answer = 1
+explain = "The CNAME is why the private zone must be named privatelink.blob.core.windows.net. Outside the VNet, that name still ends at the public IP."
 
 [[questions]]
 lesson = "2.5"
@@ -840,6 +1048,30 @@ prompt = "Phase 5 uses a local MySQL container because"
 choices = ["Azure MySQL cannot do TLS", "rg-p4-mysql is deleted and the image lab should not keep the paid server", "Flyway requires Docker", "Entra only works locally"]
 answer = 1
 explain = "Tear down is part of the weekend lesson."
+
+[[questions]]
+lesson = "4.7"
+difficulty = 1
+prompt = "Point-in-time restore in Lesson 4.4 proved"
+choices = ["The server stayed up with no disconnect", "You can recover data onto a new server", "HA was enabled", "Public access flipped to private"]
+answer = 1
+explain = "Restore created a second server. It did not keep order-service online during an outage."
+
+[[questions]]
+lesson = "4.7"
+difficulty = 2
+prompt = "Stopping MySQL overnight is"
+choices = ["High availability", "A cost action that makes the server unreachable", "A zone failover", "A Policy assignment"]
+answer = 1
+explain = "Stop saves compute. HA would keep a standby ready for a host failure."
+
+[[questions]]
+lesson = "4.7"
+difficulty = 3
+prompt = "RPO is mainly about"
+choices = ["How many pods HPA can add", "How much data you can lose, measured back from the failure", "The NSG source IP", "The ACR login server"]
+answer = 1
+explain = "RTO is how long until the app works again. HA is staying up without that restore wait."
 
 [[questions]]
 lesson = "5.1"

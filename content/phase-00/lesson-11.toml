@@ -1,0 +1,70 @@
+id = "0.11"
+phase = 0
+title = "Standard_LRS vs ZRS vs GRS"
+roadmap_heading = "Fundamentals - Storage redundancy"
+must_do = true
+optional = false
+xp = 40
+
+[[steps]]
+kind = "mission"
+title = "Create a short-lived account, read its SKU, then compare LRS, ZRS, and GRS"
+body = "Every storage lab in this course uses Standard_LRS. That SKU is a durability choice. Create one cheap account, inspect sku.name, then delete the group the same day."
+pass2_body = "Create a short-lived account, read sku.name, and explain LRS vs ZRS vs GRS. Fill the flags yourself. Open Hint only if you stall."
+pass3_body = "Create a tagged storage account, prove its redundancy SKU, explain LRS ZRS GRS, then delete the group."
+
+[[steps]]
+kind = "lab"
+title = "Create the group and a Standard_LRS account"
+command = "$LOCATION = \"centralindia\"\n$RG = \"rg-p0-redundancy\"\n$ST = \"stlazarolrs$(Get-Random -Maximum 99999)\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=0\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --kind StorageV2 --allow-blob-public-access false --min-tls-version TLS1_2 --tags owner=lazaro phase=0\naz storage account show -n $ST -g $RG --query \"{name:name, sku:sku.name, kind:kind, location:location}\" -o json"
+hint = "Create rg-p0-redundancy, create Standard_LRS storage, show sku.name"
+check = "storage_in_group:rg-p0-redundancy"
+fail_hint = "Keep the name lowercase letters and numbers. Keep $LOCATION in the student list."
+look_for = ["Standard_LRS", "centralindia"]
+
+[[steps]]
+kind = "look"
+title = "Read sku.name, not just the account name"
+command = "az storage account show -n $ST -g $RG --query sku -o json"
+hint = "az storage account show --query sku"
+check = "storage_in_group:rg-p0-redundancy"
+look_for = ["name", "tier"]
+
+[[steps]]
+kind = "break"
+title = "A made-up redundancy SKU must fail"
+command = "az storage account create -n \"stlazarobadsku$(Get-Random -Maximum 99999)\" -g $RG -l $LOCATION --sku Standard_XYZ"
+hint = "az storage account create with --sku Standard_XYZ"
+check = "self"
+fail_hint = "The create should fail. Standard_XYZ is not a storage redundancy SKU."
+question = "What does the LRS in Standard_LRS promise, and what does it not promise?"
+look_for = ["SKU or sku error"]
+
+[[steps]]
+kind = "teardown"
+title = "Delete rg-p0-redundancy"
+body = "You run the delete. The app will not delete Azure resources for you."
+command = "az group delete -n rg-p0-redundancy --yes --no-wait"
+hint = "az group delete -n rg-p0-redundancy --yes --no-wait"
+check = "group_missing:rg-p0-redundancy"
+look_for = ["rg-p0-redundancy gone"]
+
+[[steps]]
+kind = "explain"
+title = "Three copies, three failure sizes"
+body = "LRS keeps three copies in one datacenter. A datacenter fire can take all three. ZRS copies across availability zones in the same region, so a zone failure can be survived. GRS copies to a paired region as well, so a regional disaster can be survived, with a lag. This course uses Standard_LRS to keep student cost down. document-service in production would usually want at least ZRS, often GRS, depending on the recovery target."
+depth = "Redundancy is not backup. LRS, ZRS, and GRS protect against hardware and site failure. Blob delete retention, from Lesson 3.2, protects against a mistaken delete."
+stack = "If the blob account is LRS and that datacenter is gone, document-service loses the files even though the Spring code is fine."
+
+[[steps]]
+kind = "notes"
+title = "Your words"
+body = "Write one sentence each: LRS; ZRS; GRS; why this course still creates Standard_LRS."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Azure Storage redundancy"
+url = "https://learn.microsoft.com/azure/storage/common/storage-redundancy"

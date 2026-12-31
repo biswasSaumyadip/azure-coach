@@ -3,9 +3,9 @@ title = "Spring microservices path"
 [[phases]]
 id = 0
 title = "Foundations and Azure CLI"
-goal = "Log in, create real resources, and learn the hierarchy from what you just built."
-why = "Every Key Vault, storage account, MySQL server and AKS cluster lives in a subscription, a resource group and a region."
-hours = "~10 h"
+goal = "Log in, create real resources, learn the hierarchy, then name the cloud ideas those labs already used."
+why = "Every Key Vault, storage account, MySQL server and AKS cluster lives in a subscription, a resource group and a region. IaaS, PaaS, zones, redundancy and Policy decide how those resources fail."
+hours = "~12 h"
 badge = "CLI Apprentice"
 
 [[phases]]
@@ -19,9 +19,9 @@ badge = "Identity"
 [[phases]]
 id = 2
 title = "Networking"
-goal = "Build a private path to storage and prove DNS looks different on your laptop and on a VM."
-why = "AKS pods reach Blob and MySQL through the network path you choose here."
-hours = "~14 h"
+goal = "Divide a VNet into subnets, name NIC, NSG, route, DNS, and outbound access, then build a private path to storage and prove DNS looks different on your laptop and on a VM."
+why = "AKS pods reach Blob and MySQL through the network path you choose here. Those pods also take addresses from the subnet CIDR you planned."
+hours = "~18 h"
 badge = "Private Path"
 
 [[phases]]

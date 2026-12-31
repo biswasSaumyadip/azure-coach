@@ -22,6 +22,6 @@ check = "self"
 [[steps]]
 kind = "explain"
 title = "Phase 0 done when"
-body = "You can explain the hierarchy, list and filter with az and --query, know where credit lives, and rg-p0-basics is deleted. Skip management groups and Policy authoring if you are short on time."
+body = "You can explain the hierarchy, list and filter with az and --query, know where credit lives, and rg-p0-basics is deleted. Lessons 0.8 to 0.12 then name IaaS and PaaS, shared responsibility, zones and SLA, storage redundancy, and the Policy you already queried. Skip management groups if you are short on time."
 depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
 stack = "Every later phase assumes this hierarchy."
