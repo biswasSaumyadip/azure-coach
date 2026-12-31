@@ -10,62 +10,150 @@ xp = 40
 kind = "mission"
 title = "Try Entra admin and a token login. If the tenant blocks it, keep the password admin and continue."
 body = """
-The goal is passwordless MySQL login. Student tenants sometimes block the Graph or Entra admin steps. If that happens, write down the error, keep the password admin, and continue.
+The goal is passwordless MySQL login. Microsoft Entra authentication lets a user or app connect with a token instead of a stored MySQL password.
+
+Azure objects: managed identities id-mysql-server and id-orders-app, the Flexible Server, a Microsoft Entra admin on that server, and an oss-rdbms access token.
+
+Student tenants sometimes block the Graph or Entra admin steps. If that happens, write down the error, keep the password admin, and continue.
 
 You will try four things:
 1. A Graph-scoped login
 2. Two managed identities: one for the server, one for the app
 3. Make yourself the Entra admin on the server
 4. Get an oss-rdbms token and try mysql with that token as the password
+
+Success: either token login works, or you recorded the tenant block and can still continue with the password admin.
 """
-pass2_body = "Try Entra admin and a token login. If the tenant blocks it, keep the password admin and continue. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Try Entra admin and a token login. If the tenant blocks it, keep the password admin and continue. Write the commands from memory."
+pass2_body = "Try to make yourself the Entra admin on the Flexible Server and log in with an access token. Success: token login works, or you recorded the tenant block and kept the password admin."
+pass3_body = "Attempt passwordless MySQL login with Microsoft Entra on the Flexible Server. Success: you either connected with a token or documented why the student tenant blocked Entra admin setup."
 
 [[steps]]
 kind = "lab"
 title = "Graph login and two identities"
-body = "The Graph scope is needed for some Entra admin commands. id-mysql-server is assigned to the server. id-orders-app is the app identity you may map later."
+body = """
+The Graph scope is needed for some Entra admin commands. id-mysql-server is assigned to the server so the server can look up Entra identities. id-orders-app is the app identity you may map later.
+
+If the Graph login is blocked, write the error and continue as far as the tenant allows.
+"""
+pass2_body = "Sign in with a Graph scope if the tenant allows it, then create managed identities id-mysql-server and id-orders-app. Success: both identities exist, or you recorded the tenant block."
 command = "az login --scope https://graph.microsoft.com/.default\n\naz identity create -g $RG -n id-mysql-server\naz identity create -g $RG -n id-orders-app"
 hint = "Graph-scoped login, then create id-mysql-server and id-orders-app"
 check = "self"
 look_for = ["both identities created, or a tenant block you wrote down"]
 
+[[steps.help]]
+cmd = "az login --scope https://graph.microsoft.com/.default"
+what = "Starts an Azure CLI login that also requests a Microsoft Graph token."
+why = "Some Entra admin commands need Graph. A student tenant may block this consent. Write the error if it fails."
+
+[[steps.help]]
+cmd = "az identity create -g $RG -n id-mysql-server"
+what = "Creates user-assigned managed identity id-mysql-server in rg-p4-mysql."
+why = "Flexible Server Entra authentication uses a user-assigned identity on the server to read Entra directory information."
+
+[[steps.help]]
+cmd = "az identity create -g $RG -n id-orders-app"
+what = "Creates user-assigned managed identity id-orders-app in rg-p4-mysql."
+why = "This is the app identity you may map to a MySQL user if Entra admin login works."
+
 [[steps]]
 kind = "lab"
 title = "Assign the server identity and create the Entra admin"
-body = "If ad-admin create fails because the tenant blocks it, write the error and skip to the explanation."
+body = """
+Save your UPN and object id, attach id-mysql-server to the Flexible Server, then create yourself as the Microsoft Entra admin.
+
+Only one Entra admin is allowed at a time. If ad-admin create fails because the tenant blocks it, write the error and skip to the explanation. Keep the password admin.
+"""
+pass2_body = "Assign id-mysql-server to the Flexible Server and try to make your Entra user the server admin. Success: you know whether Entra admin was accepted."
 command = "$UPN = (az ad signed-in-user show --query userPrincipalName -o tsv).Trim()\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz mysql flexible-server identity assign -g $RG -s $SERVER --identity id-mysql-server\naz mysql flexible-server ad-admin create -g $RG -s $SERVER `\n  --display-name $UPN `\n  --object-id $ME `\n  --identity id-mysql-server"
 hint = "Save $UPN and $ME, assign server identity, ad-admin create"
 check = "self"
 look_for = ["whether Entra admin was accepted"]
 
+[[steps.help]]
+cmd = "$UPN = (az ad signed-in-user show --query userPrincipalName -o tsv).Trim()"
+what = "Reads your signed-in user principal name and saves the trimmed value in $UPN."
+why = "The Entra admin display name uses this UPN. Token login later uses the same user name."
+
+[[steps.help]]
+cmd = "$ME = (az ad signed-in-user show --query id -o tsv).Trim()"
+what = "Reads your Entra object id and saves the trimmed GUID in $ME."
+why = "ad-admin create needs the object id of the Entra user or group that will be admin."
+
+[[steps.help]]
+cmd = "az mysql flexible-server identity assign -g $RG -s $SERVER --identity id-mysql-server"
+what = "Assigns managed identity id-mysql-server to the Flexible Server."
+why = "The server uses that identity when it validates Entra users. Microsoft documents user-assigned identity for this feature."
+
+[[steps.help]]
+cmd = "az mysql flexible-server ad-admin create -g $RG -s $SERVER --display-name $UPN --object-id $ME --identity id-mysql-server"
+what = "Creates you as the Microsoft Entra administrator on the Flexible Server."
+why = "Only the Entra admin can create the first Entra database user. If the tenant blocks this, keep the password admin."
+
 [[steps]]
 kind = "lab"
 title = "Get a token and try mysql login"
-body = "The token is the password. --enable-cleartext-plugin is required for this token login. If Entra admin was blocked, this login will fail too."
+body = """
+Request an access token for Azure Database for MySQL. The token is the password. --enable-cleartext-plugin is required for this token login. TLS is still required by the server; the cleartext plugin is how the mysql client sends the token.
+
+If Entra admin was blocked, this login will fail too. Replace <server> and <your-upn> before you uncomment the mysql line. The mysql line is commented in the lesson command so you paste your real host and UPN.
+"""
+pass2_body = "Get an Azure Database for MySQL access token and try to log in as your Entra user with that token. Success: token login works, or you recorded the tenant block."
 command = "$TOKEN = (az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv).Trim()\n# mysql -h <server>.mysql.database.azure.com -u <your-upn> --enable-cleartext-plugin --password=\"$TOKEN\""
 hint = "get-access-token --resource-type oss-rdbms, then the mysql token login from the roadmap"
 check = "self"
 look_for = ["token login worked, or a tenant block you wrote down"]
 
+[[steps.help]]
+cmd = "$TOKEN = (az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv).Trim()"
+what = "Requests an access token for the oss-rdbms resource and saves the trimmed token in $TOKEN."
+why = "Microsoft Entra authentication uses that token as the MySQL password. The token expires. Do not put it in YAML."
+
+[[steps.help]]
+cmd = "# mysql -h <server>.mysql.database.azure.com -u <your-upn> --enable-cleartext-plugin --password=\"$TOKEN\""
+what = "The commented mysql login uses your UPN and the access token as the password, with the cleartext plugin enabled."
+why = "Uncomment and replace the placeholders only after you have a token. If Entra admin was blocked, expect this login to fail."
+
 [[steps]]
 kind = "lab"
 title = "Map the app identity if login worked"
-body = "Run this SQL only if the Entra admin login worked. Replace the client id of id-orders-app."
+body = """
+Run this SQL only if the Entra admin login worked. Connect as the Entra admin first. Replace the client id of id-orders-app.
+
+CREATE AADUSER maps a MySQL user name to that identity. GRANT then gives that user rights on ordersdb. If the tenant blocked Entra admin, skip this SQL and write that down.
+"""
+pass2_body = "If Entra admin login worked, map id-orders-app to a MySQL user and grant it rights on ordersdb. Success: the AAD user exists, or you recorded the tenant block."
 command = "SET aad_auth_validate_oids_in_tenant = OFF;\nCREATE AADUSER 'orders-app' IDENTIFIED BY '<client-id-of-id-orders-app>';\nGRANT ALL PRIVILEGES ON ordersdb.* TO 'orders-app'@'%';"
 hint = "SQL from the roadmap, client id of id-orders-app"
 check = "self"
 look_for = ["AADUSER or a tenant block you wrote down"]
 
+[[steps.help]]
+cmd = "SET aad_auth_validate_oids_in_tenant = OFF;"
+what = "Turns off the session setting that validates Entra object ids in the tenant for this AAD user create path."
+why = "The roadmap SQL uses this setting before CREATE AADUSER. Run it only in the Entra admin session."
+
+[[steps.help]]
+cmd = "CREATE AADUSER 'orders-app' IDENTIFIED BY '<client-id-of-id-orders-app>';"
+what = "Creates MySQL user orders-app mapped to the client id of managed identity id-orders-app."
+why = "The app identity then has a database user. Replace the placeholder with the real client id."
+
+[[steps.help]]
+cmd = "GRANT ALL PRIVILEGES ON ordersdb.* TO 'orders-app'@'%';"
+what = "Grants orders-app all privileges on every table in ordersdb, from any host."
+why = "Without GRANT, the mapped user can authenticate and still fail to use ordersdb."
+
 [[steps]]
 kind = "explain"
 title = "Passwordless is the goal, not a blocker"
-body = "If the student tenant blocks Entra admin setup, keep the password admin and continue. The idea is still: the app should not need a password in YAML."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "If the student tenant blocks Entra admin setup, keep the password admin and continue. The idea is still: the app should not need a password in YAML. Microsoft Entra authentication uses a token as the password. The server validates that the token is signed by Entra, issued for this tenant, unexpired, and intended for this Flexible Server."
+depth = "Password admin and Entra admin can both exist. Entra authentication does not remove the need for TLS or firewall rules."
+stack = "If 4.5 worked, order-service can use spring-cloud-azure-starter-jdbc-mysql and passwordless enabled. If not, the password JDBC URL is still valid for this student lab."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "Microsoft Entra authentication"

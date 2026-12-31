@@ -9,38 +9,57 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Show one IaaS guest action and one PaaS action Azure will not give you"
-body = "Shared responsibility means the duty splits. On a VM you can patch the OS. On MySQL Flexible Server you cannot SSH in and run apt. Prove the split with read-only commands."
-pass2_body = "Show one IaaS guest action and one PaaS action Azure will not give you. Fill the flags yourself. Open Hint only if you stall."
+body = "Prove the split with read-only commands: a VM image is a guest OS you chose, and MySQL Flexible Server has no SSH command. Success: you can say who patches each host."
+pass2_body = "Show that a VM image is a guest OS, and that MySQL Flexible Server does not offer a guest shell. Success: the MySQL SSH attempt fails."
 pass3_body = "Prove that a VM has a guest OS you manage, and that MySQL Flexible Server does not offer that guest."
 
 [[steps]]
 kind = "lab"
 title = "A VM image is a guest OS you chose"
-body = "Ubuntu2404 is an OS image. Later, az vm create uses that image. You are responsible for what runs inside it, including SSH keys and patches, unless you turn on automatic guest patching."
+body = "This command reads one Canonical Ubuntu 24.04 image. Later az vm create uses an image like this. You own what runs inside that guest, including SSH keys and patches, unless automatic guest patching is on."
+pass2_body = "Read one Ubuntu 24.04 VM image from Azure. Success: the output shows Canonical and ubuntu-24_04-lts."
 command = "az vm image list --publisher Canonical --offer ubuntu-24_04-lts --sku server --all --query \"[0].{publisher:publisher, offer:offer, sku:sku, version:version}\" -o json"
 hint = "az vm image list for Canonical Ubuntu 24.04"
 check = "self"
 look_for = ["Canonical", "ubuntu-24_04-lts"]
 
+[[steps.help]]
+cmd = "az vm image list --publisher Canonical --offer ubuntu-24_04-lts --sku server --all --query \"[0].{publisher:publisher, offer:offer, sku:sku, version:version}\" -o json"
+what = "Lists marketplace VM images from Canonical for Ubuntu 24.04 Server and prints the first match."
+why = "That image is the guest OS. Choosing it is an IaaS decision. Microsoft does not patch your app inside that guest unless you set that up."
+
 [[steps]]
 kind = "lab"
 title = "MySQL Flexible Server exposes engine settings, not a guest shell"
-body = "PaaS gives you server parameters, firewall, and backups. It does not give you the host OS."
+body = "Ask the MySQL Flexible Server CLI for help, then keep lines about parameter, firewall, backup, ssh, and rdp. You should see engine settings. You should not see an ssh command."
+pass2_body = "Read MySQL Flexible Server CLI help and look for parameter, firewall, backup, and ssh. Success: you see management commands and no guest SSH command."
 command = "az mysql flexible-server --help | Select-String -Pattern \"parameter|firewall|backup|ssh|rdp\""
 hint = "az mysql flexible-server --help and look for parameter, firewall, backup. There is no ssh subcommand."
 check = "self"
 look_for = ["parameter", "firewall-rule or firewall", "no ssh command"]
 
+[[steps.help]]
+cmd = "az mysql flexible-server --help | Select-String -Pattern \"parameter|firewall|backup|ssh|rdp\""
+what = "Prints MySQL Flexible Server CLI help and filters lines that mention those words."
+why = "PaaS gives you server parameters, firewall, and backups. It does not give you RDP or SSH to the host."
+
 [[steps]]
 kind = "break"
 title = "Ask MySQL for a VM command"
-body = "Run a VM-only command against the MySQL CLI group. Read the error. That error is the shared-responsibility line."
+body = "Run a VM-only help command against the MySQL CLI group. It should fail. That error is the shared-responsibility line."
+pass2_body = "Ask MySQL Flexible Server for an ssh command. Success: Azure CLI rejects it, and you can say who patches the MySQL host."
 command = "az mysql flexible-server ssh -h"
 hint = "az mysql flexible-server ssh -h"
 check = "self"
 fail_hint = "This should fail. MySQL Flexible Server has no ssh command."
-question = "Who patches the MySQL host OS, and who patches Ubuntu on the Phase 1 VM?"
+intentional_fail = true
+question = "Who patches the host OS under MySQL Flexible Server, and who patches Ubuntu on the Phase 1 VM?"
 look_for = ["unrecognized command or similar CLI error"]
+
+[[steps.help]]
+cmd = "az mysql flexible-server ssh -h"
+what = "Asks the MySQL Flexible Server command group for ssh help."
+why = "There is no such command. Microsoft runs the host. You still own firewall, TLS, users, and data."
 
 [[steps]]
 kind = "explain"

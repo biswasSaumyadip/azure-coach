@@ -9,37 +9,78 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create a storage account, then break the name rules"
-body = "Storage account names are globally unique, lowercase, 3-24 characters, letters and numbers only. Create a valid one, inspect it, then try Bad_Name."
-pass2_body = "Storage account names are globally unique, lowercase, 3-24 characters, letters and numbers only. Create a valid one, inspect it, then try Bad_Name. Fill the flags yourself. Open Hint only if you stall."
+body = "Create a valid storage account in rg-p0-basics, inspect it as table, JSON, and resource list, then try the illegal name Bad_Name. Success: a Standard_LRS account exists, and the illegal create fails."
+pass2_body = "Create a uniquely named storage account in the Phase 0 group, inspect it, then try a name that breaks the storage naming rules. Success: the valid account exists and Bad_Name fails."
 pass3_body = "Create a tagged Standard_LRS storage account in rg-p0-basics, inspect it, then cause a naming failure on purpose."
 
 [[steps]]
 kind = "lab"
 title = "Create the account"
+body = "A storage account name must be globally unique, 3 to 24 characters, lowercase letters and numbers only. Get-Random adds a suffix so the name is unlikely to collide. The account is created in $RG and $LOCATION with Standard_LRS."
+pass2_body = "Create a tagged Standard_LRS storage account in rg-p0-basics with a unique lowercase name. Success: the account exists in the Phase 0 group."
 command = "$ST = \"stlazarop0$(Get-Random -Maximum 99999)\"\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --tags owner=lazaro phase=0"
 hint = "Random suffix on the name, az storage account create with Standard_LRS"
 check = "storage_in_group:rg-p0-basics"
 fail_hint = "Name must be lowercase letters and numbers only. Keep $RG and $LOCATION set."
 look_for = ["storage account name", "Standard_LRS"]
 
+[[steps.help]]
+cmd = "$ST = \"stlazarop0$(Get-Random -Maximum 99999)\""
+what = "Builds a storage account name from a prefix plus a random number, and saves it in $ST."
+why = "Storage account names are global DNS names. A random suffix avoids a collision with someone else's account."
+
+[[steps.help]]
+cmd = "az storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --tags owner=lazaro phase=0"
+what = "Creates the storage account. --sku Standard_LRS means locally redundant Standard storage."
+why = "This is the first real resource in the group. Later blob labs use the same kind of account. LRS is the cheap lab redundancy."
+
 [[steps]]
 kind = "look"
 title = "Inspect it three ways"
+body = "Read the same account as a table, as JSON, as a resource in the group, and as a filtered resource list. The point is that one Azure object can be shown in more than one CLI view."
+pass2_body = "Inspect the new storage account as table, JSON, and resource list. Success: you can see sku, location, and Microsoft.Storage/storageAccounts."
 command = "az storage account show -n $ST -g $RG -o table\naz storage account show -n $ST -g $RG -o json\naz resource list -g $RG -o table\naz resource list -g $RG --query \"[].{name:name, type:type, location:location}\" -o table"
 hint = "show as table, show as json, resource list, resource list with --query"
 check = "storage_in_group:rg-p0-basics"
 look_for = ["sku", "location", "Microsoft.Storage/storageAccounts"]
 
+[[steps.help]]
+cmd = "az storage account show -n $ST -g $RG -o table"
+what = "Shows the storage account as a table."
+why = "Table is the quick human view of name, location, and sku."
+
+[[steps.help]]
+cmd = "az storage account show -n $ST -g $RG -o json"
+what = "Shows the same account as JSON."
+why = "JSON is what --query reads when a later command needs one field, such as the account id."
+
+[[steps.help]]
+cmd = "az resource list -g $RG -o table"
+what = "Lists every resource in the group."
+why = "The storage account is one resource inside rg-p0-basics. The group is the folder; the account is the thing apps talk to."
+
+[[steps.help]]
+cmd = "az resource list -g $RG --query \"[].{name:name, type:type, location:location}\" -o table"
+what = "Lists the same resources and keeps only name, type, and location."
+why = "You practice --query on a resource list, which leftover scan also uses."
+
 [[steps]]
 kind = "break"
 title = "Bad_Name must fail"
-body = "Run the create with a name that breaks the rules. Read the error. That error is the lesson."
+body = "Try to create a storage account whose name has a capital letter and an underscore. Azure should reject it. Read the error. That error is the naming rule."
+pass2_body = "Try to create a storage account with an illegal name. Success: the create fails, and you can say which naming rules were broken."
 command = "az storage account create -n \"Bad_Name\" -g $RG -l $LOCATION --sku Standard_LRS"
 hint = "az storage account create -n \"Bad_Name\" ..."
 check = "self"
 fail_hint = "The create should fail. If it succeeded, the name rules were not broken."
-question = "Why did Bad_Name fail, and why does a storage account name have to be globally unique?"
+intentional_fail = true
+question = "Why did Azure reject Bad_Name, and why must a storage account name be unique across Azure, not only inside your subscription?"
 look_for = ["the create error"]
+
+[[steps.help]]
+cmd = "az storage account create -n \"Bad_Name\" -g $RG -l $LOCATION --sku Standard_LRS"
+what = "Attempts a storage create with a name that uses a capital letter and an underscore."
+why = "The failure teaches the naming rule before later labs depend on a valid $ST name."
 
 [[steps]]
 kind = "explain"
@@ -56,3 +97,11 @@ body = "Skim the pricing calculator and price one Standard_LRS storage account i
 [[steps.links]]
 label = "Azure pricing calculator"
 url = "https://azure.microsoft.com/pricing/calculator/"
+
+[[steps.links]]
+label = "Storage account overview"
+url = "https://learn.microsoft.com/azure/storage/common/storage-account-overview"
+
+[[steps.links]]
+label = "az storage account create"
+url = "https://learn.microsoft.com/cli/azure/storage/account#az-storage-account-create"

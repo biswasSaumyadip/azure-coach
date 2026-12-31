@@ -19,64 +19,227 @@ Azure does not drop a VM straight onto a subnet. It creates a NIC in that subnet
 New VNets default to private subnets: defaultOutboundAccess is false. A VM with no public IP, NAT gateway, or load balancer outbound rule cannot reach the internet. This VM still can, because the public IP is an explicit outbound path.
 
 Reuse $SKU from Phase 1, or run the SKU helper. Then create the VM, read both IPs, look at the NIC, and SSH.
+
+Success: you can SSH to vm-test, and the private IP is an Azure-usable address in snet-app 10.10.1.0/24.
 """
-pass2_body = "Reuse $SKU from Phase 1 or run the SKU helper below. --nsg '\"\"' stops Azure creating a second NSG on the NIC. The NIC holds the private IP; the public IP is how you SSH. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "SSH in and read the private IP. Write the commands from memory."
+pass2_body = "Pick an available VM size, create vm-test in snet-app on vnet-learn with a Standard public IP and no extra NIC NSG, then SSH in and read the private IP. Success: the private IP sits in 10.10.1.4 through 10.10.1.254, and you can name the NIC as the object in the subnet."
+pass3_body = "Create vm-test in snet-app, SSH in, and read the private IP from the guest. Success: you reached the VM and the private IP is in 10.10.1.0/24."
 
 [[steps]]
 kind = "lab"
 title = "Find an available SKU"
-body = "Do not hardcode Standard_B1s. Student accounts often hit SkuNotAvailable. Run this pipeline as a block."
+body = """
+This step asks Azure which VM sizes this subscription can actually create in $LOCATION. It does not create a VM.
+
+Do not hardcode Standard_B1s. Student accounts often hit SkuNotAvailable. Run this pipeline as a block.
+
+az vm list-skus returns the catalog for the region, including location restrictions. The PowerShell filter keeps small x64 sizes whose names look like Standard_B1, Standard_B2, or Standard_D2, drops sizes blocked for this location, and prints vCPU, RAM, and blocked zones. Pick one name from that table for the next step.
+"""
+pass2_body = "List available x64 VM sizes in the lab region and pick one that is not blocked. Success: you have a size name Azure will accept for vm-test."
 command = "(az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json) |\n  Where-Object {\n    $_.name -match '^Standard_(B[12]|D2)' -and\n    -not ($_.restrictions | Where-Object { $_.type -eq 'Location' }) -and\n    ($_.capabilities | Where-Object name -eq 'CpuArchitectureType').value -eq 'x64'\n  } |\n  Select-Object name,\n    @{N='vCPU';E={($_.capabilities | Where-Object name -eq 'vCPUs').value}},\n    @{N='RAM_GB';E={($_.capabilities | Where-Object name -eq 'MemoryGB').value}},\n    @{N='BlockedZones';E={($_.restrictions.restrictionInfo.zones) -join ','}} |\n  Sort-Object {[int]$_.vCPU}, {[double]$_.RAM_GB} |\n  Format-Table -AutoSize"
 hint = "Run the SKU helper, then pick an available x64 size"
 check = "self"
 look_for = ["an available x64 SKU"]
 
+[[steps.help]]
+cmd = "az vm list-skus -l $LOCATION --resource-type virtualMachines -o json"
+what = "Asks Azure for VM SKUs in $LOCATION, including subscription restrictions, as JSON."
+why = "The catalog is live. A size that exists in another region or another subscription can still be blocked here."
+
+[[steps.help]]
+cmd = "ConvertFrom-Json"
+what = "Turns the JSON text from Azure CLI into PowerShell objects the rest of the pipeline can filter."
+why = "Where-Object and Select-Object need objects, not a JSON string."
+
+[[steps.help]]
+cmd = "Where-Object { name matches Standard_B1/B2/D2, no Location restriction, CpuArchitectureType x64 }"
+what = "Keeps small x64 sizes that are not location-blocked for this subscription."
+why = "Student labs need a cheap size that this subscription can create. Arm sizes and blocked sizes would fail the next create."
+
+[[steps.help]]
+cmd = "Select-Object name, vCPU, RAM_GB, BlockedZones"
+what = "Keeps the size name, CPU count, memory, and any blocked availability zones."
+why = "You pick one name from this table and put it in $SKU."
+
+[[steps.help]]
+cmd = "Sort-Object vCPU, RAM_GB | Format-Table -AutoSize"
+what = "Sorts the remaining sizes and prints them as a table."
+why = "A table is easier to scan than JSON. BlockedZones tells you if a zone is unavailable even when the region is allowed."
+
 [[steps]]
 kind = "lab"
 title = "Create vm-test in snet-app"
-body = "Replace the SKU placeholder. The VM must land in vnet-learn / snet-app. Keep --nsg '\"\"'. --public-ip-sku Standard creates a static public IP on the NIC."
+body = """
+This step creates the Ubuntu VM in the app subnet.
+
+Replace the SKU placeholder with a size from the previous table. The VM must land in vnet-learn / snet-app. Azure creates a NIC in that subnet. The NIC holds the private IP from 10.10.1.0/24.
+
+Keep --nsg '""'. Azure CLI documents that empty value as no NSG on the NIC. The subnet NSG nsg-app is already locked to your IP. --public-ip-sku Standard creates a static public IP on the NIC so you can SSH, and so the VM has an explicit outbound path on a private subnet.
+
+--generate-ssh-keys creates a key pair on this PC if you do not already have one. --admin-username azureuser is the Linux account you will SSH as.
+"""
+pass2_body = "Create vm-test in snet-app on vnet-learn with Ubuntu 24.04, your chosen size, SSH keys, a Standard public IP, and no extra NSG on the NIC. Success: vm-test exists in rg-p2-network."
 command = "$SKU = \"<available-sku-from-list-skus>\"\naz vm create -g $RG -n vm-test --image Ubuntu2404 --size $SKU `\n  --vnet-name vnet-learn --subnet snet-app --admin-username azureuser --generate-ssh-keys `\n  --nsg '\"\"' --public-ip-sku Standard"
 hint = "az vm create into snet-app with --nsg '\"\"'"
 check = "vm_exists:rg-p2-network:vm-test"
 fail_hint = "SkuNotAvailable: pick another size. Keep --nsg '\"\"' so Azure does not add a second NSG."
 look_for = ["vm-test"]
 
+[[steps.help]]
+cmd = "$SKU = \"<available-sku-from-list-skus>\""
+what = "Saves the VM size you picked from the SKU helper. Replace the placeholder text with that size name."
+why = "az vm create needs a size this subscription can allocate in centralindia. A hardcoded Standard_B1s often fails."
+
+[[steps.help]]
+cmd = "az vm create -g $RG -n vm-test --image Ubuntu2404 --size $SKU"
+what = "Starts the VM create in rg-p2-network with Ubuntu 24.04 and the size in $SKU."
+why = "The VM resource is named vm-test. The check looks for that name in the Phase 2 group."
+
+[[steps.help]]
+cmd = "--vnet-name vnet-learn --subnet snet-app"
+what = "Places the VM NIC in snet-app on vnet-learn."
+why = "The private IP must come from 10.10.1.0/24. A default new VNet would miss the NSG and the later private path."
+
+[[steps.help]]
+cmd = "--admin-username azureuser --generate-ssh-keys"
+what = "Creates Linux user azureuser and generates an SSH key pair on this PC if needed."
+why = "The next SSH step logs in as azureuser with that key."
+
+[[steps.help]]
+cmd = "--nsg '\"\"' --public-ip-sku Standard"
+what = "Tells Azure CLI to create no NSG on the NIC, and to attach a Standard public IP."
+why = "nsg-app on the subnet is already locked to your IP. The public IP is how you SSH, and it is the explicit outbound path on this private subnet."
+
 [[steps]]
 kind = "look"
 title = "Read public and private IPs"
-body = "Public IP is how you SSH from the laptop. Private IP should be in snet-app 10.10.1.0/24, inside the Azure usable range 10.10.1.4 through 10.10.1.254. Azure keeps 10.10.1.0, .1, .2, .3, and .255. Then list the NIC and the public IP. The NIC is the object in the subnet. The public IP is a separate resource attached to that NIC."
-pass2_body = "Read both IPs, then list the NIC and public IP. Write why the private IP must sit in 10.10.1.4-10.10.1.254, and which object actually sits in snet-app."
+body = """
+This step reads the live VM, NIC, and public IP. It does not change anything.
+
+Public IP is how you SSH from the laptop. Private IP should be in snet-app 10.10.1.0/24, inside the Azure usable range 10.10.1.4 through 10.10.1.254. Azure keeps 10.10.1.0, .1, .2, .3, and .255.
+
+Then list the NIC and the public IP. The NIC is the object in the subnet. The public IP is a separate resource attached to that NIC. Save the public IP in $VMIP for the SSH step.
+"""
+pass2_body = "Read the public and private IPs of vm-test, then list the NIC and the public IP resource. Success: the private IP is in 10.10.1.4 through 10.10.1.254, and you can point at the NIC in snet-app."
 command = "$VMIP = (az vm show -d -g $RG -n vm-test --query publicIps -o tsv).Trim()\naz vm show -d -g $RG -n vm-test --query \"{public:publicIps, private:privateIps}\" -o table\naz network nic list -g $RG --query \"[].{name:name, privateIp:ipConfigurations[0].privateIPAddress, subnet:ipConfigurations[0].subnet.id}\" -o table\naz network public-ip list -g $RG --query \"[].{name:name, ip:ipAddress, sku:sku.name}\" -o table"
 hint = "Save $VMIP, show public and private IPs, then list NICs and public IPs"
 check = "vm_exists:rg-p2-network:vm-test"
 look_for = ["public IP", "private IP", "NIC"]
 
+[[steps.help]]
+cmd = "$VMIP = (az vm show -d -g $RG -n vm-test --query publicIps -o tsv).Trim()"
+what = "Reads vm-test with instance view and saves the public IP string in $VMIP, with surrounding space removed."
+why = "The next SSH command uses $VMIP. -d asks Azure for the live addresses, not only the VM resource."
+
+[[steps.help]]
+cmd = "az vm show -d -g $RG -n vm-test --query \"{public:publicIps, private:privateIps}\" -o table"
+what = "Prints the VM public IP and private IP as a table."
+why = "You confirm both addresses exist. The private IP should look like 10.10.1.x."
+
+[[steps.help]]
+cmd = "az network nic list -g $RG --query \"[].{name:name, privateIp:ipConfigurations[0].privateIPAddress, subnet:ipConfigurations[0].subnet.id}\" -o table"
+what = "Lists NICs in the group and prints name, private IP, and subnet id."
+why = "The NIC is what sits in snet-app. The subnet id should contain vnet-learn and snet-app."
+
+[[steps.help]]
+cmd = "az network public-ip list -g $RG --query \"[].{name:name, ip:ipAddress, sku:sku.name}\" -o table"
+what = "Lists public IP resources in the group and prints name, address, and SKU."
+why = "The public IP is its own Azure object, attached to the NIC. Standard SKU is the static public IP this lab requested."
+
 [[steps]]
 kind = "lab"
 title = "SSH in"
+body = """
+This step opens an SSH session from your laptop to vm-test.
+
+ssh azureuser@$VMIP connects as the Linux user azureuser to the public IP you saved. The NSG on snet-app allows port 22 only from your current public IP /32. If your public IP changed since Lesson 2.2, SSH will fail until you update allow-ssh-myip.
+
+Accept the host key if SSH asks. You should land in a bash prompt on the VM. The next step runs commands on that guest.
+"""
+pass2_body = "Open an SSH session to vm-test as azureuser using the public IP. Success: you reach a shell on the VM."
 command = "ssh azureuser@$VMIP"
 hint = "ssh azureuser@$VMIP"
 check = "self"
 look_for = ["SSH login"]
 
+[[steps.help]]
+cmd = "ssh azureuser@$VMIP"
+what = "Starts an SSH client session to the VM public IP as user azureuser."
+why = "This proves the public IP, the NSG hole for your IP, and the SSH keys all work together. The private IP is what you will read after login."
+
 [[steps]]
 kind = "lab"
 title = "On the VM"
 body = """
-These commands run on the VM in bash. ip addr should show a private IP in 10.10.1.4 through 10.10.1.254.
+These commands run on the VM in bash, after SSH succeeds.
 
-Then read DNS: `cat /etc/resolv.conf` on Ubuntu often shows 168.63.129.16, Azure-provided DNS. nslookup azure.microsoft.com uses that resolver. Then exit.
+hostname prints the guest name. ip addr show lists interfaces and addresses. The private IP should be in 10.10.1.4 through 10.10.1.254.
+
+Then read DNS: cat /etc/resolv.conf on Ubuntu often shows 168.63.129.16, Azure-provided DNS. nslookup azure.microsoft.com uses that resolver. Then exit returns you to PowerShell.
 """
-pass2_body = "On the VM, confirm the private IP is an Azure-usable address in snet-app, read the DNS resolver, then exit."
+pass2_body = "On the VM, print the hostname, confirm the private IP is an Azure-usable address in snet-app, read the DNS resolver, look up a public name, then leave the session. Success: the private IP is in 10.10.1.4 through 10.10.1.254 and you can name the DNS resolver."
 command = "hostname\nip addr show\ncat /etc/resolv.conf\nnslookup azure.microsoft.com\nexit"
 hint = "hostname, ip addr show, resolv.conf, nslookup, exit"
 check = "self"
 look_for = ["private IP in 10.10.1.4 through 10.10.1.254", "DNS resolver"]
 
+[[steps.help]]
+cmd = "hostname"
+what = "Prints the Linux hostname of vm-test."
+why = "This confirms you are on the guest, not still in PowerShell."
+
+[[steps.help]]
+cmd = "ip addr show"
+what = "Lists network interfaces and IP addresses on the guest."
+why = "You should see the private IP from snet-app. Azure does not assign 10.10.1.0 through .3 or .255."
+
+[[steps.help]]
+cmd = "cat /etc/resolv.conf"
+what = "Prints the guest DNS resolver configuration."
+why = "Azure-provided DNS is 168.63.129.16. Lesson 2.5 later uses that same resolver path for private DNS."
+
+[[steps.help]]
+cmd = "nslookup azure.microsoft.com"
+what = "Asks the guest resolver to turn azure.microsoft.com into an IP address."
+why = "A successful lookup shows DNS works from inside the VNet before you add the private blob zone."
+
+[[steps.help]]
+cmd = "exit"
+what = "Closes the SSH session and returns to PowerShell."
+why = "Later laptop commands must run in PowerShell, where $RG and $ST live."
+
 [[steps]]
 kind = "explain"
 title = "Two addresses"
-body = "Public IP is how you SSH from the laptop. Private IP is how the VNet talks. That private IP lives on the NIC, and it is one usable address from snet-app, not the subnet's network or broadcast address. Later the private endpoint also gets a NIC and a private IP from snet-pe."
+body = "Public IP is how you SSH from the laptop. Private IP is how the VNet talks. That private IP lives on the NIC, and it is one usable address from snet-app. Later the private endpoint also gets a NIC and a private IP from snet-pe."
 depth = "If the VM IP were 10.10.1.0 or 10.10.1.255, that would be the subnet network or broadcast address, which Azure never assigns. Without the public IP, this new subnet would not give the VM outbound internet either. Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
 stack = "An AKS node is also a VM with a NIC in a subnet. Pods then get their own IPs from the cluster network."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages. You already created vm-test, read both IPs, and saw the private address on the guest."
+
+[[steps.links]]
+label = "az vm create"
+url = "https://learn.microsoft.com/cli/azure/vm#az-vm-create"
+
+[[steps.links]]
+label = "az vm list-skus"
+url = "https://learn.microsoft.com/cli/azure/vm#az-vm-list-skus"
+
+[[steps.links]]
+label = "Network interfaces"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-network-network-interface"
+
+[[steps.links]]
+label = "Public IP addresses"
+url = "https://learn.microsoft.com/azure/virtual-network/ip-services/public-ip-addresses"
+
+[[steps.links]]
+label = "Default outbound access"
+url = "https://learn.microsoft.com/azure/virtual-network/ip-services/default-outbound-access"
+
+[[steps.links]]
+label = "Name resolution for VMs in a virtual network"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances"

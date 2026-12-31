@@ -10,7 +10,9 @@ xp = 40
 kind = "mission"
 title = "Create MySQL 8.4 Burstable with public access for your IP only"
 body = """
-Public vs private access is chosen when you create the server. You cannot casually flip it later.
+Public vs private access is chosen when you create the server. After deploy, you cannot switch a public-access server to virtual network integration, or the reverse, as a casual setting change.
+
+Azure objects: resource group rg-p4-mysql, Azure Database for MySQL Flexible Server, firewall rule for your public IP.
 
 Keep one PowerShell window. Save $RG, $LOCATION, $MYIP, and $SERVER.
 
@@ -21,56 +23,122 @@ Do this in order:
 4. Show state, fqdn, and public network access
 
 Replace the password placeholder. Stop the server at the end of every session.
+
+Success: the server is Ready, public network access is Enabled, and the firewall allows only your current public IP.
 """
-pass2_body = "Public vs private access is chosen at creation. Stop the server at the end of every session. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create MySQL 8.4 Burstable with public access for your IP only. Write the commands from memory."
+pass2_body = "Create rg-p4-mysql, list Burstable MySQL SKUs, then create a MySQL 8.4 Burstable Flexible Server with public access for your IP only. Success: the server is Ready and you have saved its FQDN."
+pass3_body = "Create the Phase 4 MySQL Flexible Server with public access limited to your IP, then read state, FQDN, SKU, and public network access. Success: you can explain why network mode is a create-time choice."
 
 [[steps]]
 kind = "lab"
 title = "Create the group"
+body = """
+This step creates the Phase 4 resource group and saves the group name and region.
+
+MySQL Flexible Server, its firewall rules, and later identities live in this group. Stop the server at the end of a session. Delete the group when Phase 4 is done, because a stopped server still bills for disk.
+"""
+pass2_body = "Create rg-p4-mysql in the lab region with the course tags. Success: the group exists."
 command = "$RG = \"rg-p4-mysql\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=4"
 hint = "az group create rg-p4-mysql in centralindia"
 check = "group_exists:rg-p4-mysql"
 look_for = ["rg-p4-mysql"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-p4-mysql\""
+what = "Saves the Phase 4 resource group name in $RG."
+why = "Later MySQL commands use this group. Teardown deletes this group by name."
+
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\""
+what = "Saves the lab region in $LOCATION."
+why = "Student Policy allows this region. SKU listing and server create both use it."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=4"
+what = "Creates rg-p4-mysql in centralindia and tags it owner=lazaro and phase=4."
+why = "The Flexible Server must live in a resource group. The tags match the rest of the course."
+
 [[steps]]
 kind = "lab"
 title = "List Burstable SKUs"
-body = "This is a read. It shows which MySQL versions and Burstable sizes exist in $LOCATION. The create command still uses Standard_B1ms from the roadmap."
+body = """
+This is a read. It shows which MySQL versions and Burstable sizes exist in $LOCATION.
+
+Burstable is the low-cost tier for development and low-concurrency work. The create command still uses Standard_B1ms from the roadmap. Look for version 8.4 if it is listed. The roadmap uses 8.4 because it is an LTS release.
+"""
+pass2_body = "List Burstable MySQL Flexible Server versions and SKU names in the lab region. Success: you can see Burstable SKU names, and version 8.4 if this region lists it."
 command = "az mysql flexible-server list-skus -l $LOCATION --query \"[0].supportedFlexibleServerEditions[?name=='Burstable'].supportedServerVersions[].{version:name, skus:supportedSkus[].name}\" -o json"
 hint = "az mysql flexible-server list-skus for Burstable"
 check = "self"
 look_for = ["Burstable SKU names", "version 8.4 if listed"]
 
+[[steps.help]]
+cmd = "az mysql flexible-server list-skus -l $LOCATION --query \"[0].supportedFlexibleServerEditions[?name=='Burstable'].supportedServerVersions[].{version:name, skus:supportedSkus[].name}\" -o json"
+what = "Lists Flexible Server SKUs in the lab region, then keeps Burstable versions and the SKU names under each version."
+why = "You confirm the region offers the Burstable tier before create. The query is a read. It does not create a server."
+
 [[steps]]
 kind = "lab"
 title = "Create the Flexible Server"
-body = "--public-access $MYIP opens the firewall for your current public IP only. Replace '<StrongPassword!123>' with a real password and keep it for later mysql logins."
+body = """
+This step reads your public IP, picks a unique server name, and creates MySQL Flexible Server.
+
+--public-access $MYIP opens public access and adds a firewall rule for your current public IP only. Public access uses a publicly resolvable FQDN plus firewall rules. Private access would place the server in a VNet and is a different create-time choice.
+
+Replace '<StrongPassword!123>' with a real password and keep it for later mysql logins. Version 8.4 is the LTS the roadmap asks for. Standard_B1ms is the Burstable size. Storage is 20 GiB.
+"""
+pass2_body = "Create a uniquely named MySQL 8.4 Burstable Flexible Server in rg-p4-mysql with public access for your current IP only. Success: create succeeds and you have saved $SERVER."
 command = "$MYIP = (Invoke-RestMethod https://api.ipify.org)\n$SERVER = \"mysql-lazaro-$(Get-Random -Maximum 99999)\"\n\naz mysql flexible-server create -g $RG -n $SERVER -l $LOCATION `\n  --tier Burstable --sku-name Standard_B1ms --storage-size 20 --version 8.4 `\n  --admin-user lazaroadmin --admin-password '<StrongPassword!123>' `\n  --public-access $MYIP --tags owner=lazaro phase=4"
 hint = "Create Flexible Server 8.4 Standard_B1ms with --public-access your IP"
 check = "resource_type_in_group:rg-p4-mysql:Microsoft.DBforMySQL/flexibleServers"
 fail_hint = "Replace the password placeholder. Keep $LOCATION in the student list."
 look_for = ["$SERVER name", "create succeeded"]
 
+[[steps.help]]
+cmd = "$MYIP = (Invoke-RestMethod https://api.ipify.org)"
+what = "Asks a public IP service for this laptop's current public IP and saves it in $MYIP."
+why = "The firewall rule should allow one address: the IP Azure MySQL will see from your laptop."
+
+[[steps.help]]
+cmd = "$SERVER = \"mysql-lazaro-$(Get-Random -Maximum 99999)\""
+what = "Builds a Flexible Server name with a random suffix and saves it in $SERVER."
+why = "The server name becomes part of the FQDN server.mysql.database.azure.com. A random suffix avoids a name collision."
+
+[[steps.help]]
+cmd = "az mysql flexible-server create -g $RG -n $SERVER -l $LOCATION --tier Burstable --sku-name Standard_B1ms --storage-size 20 --version 8.4 --admin-user lazaroadmin --admin-password '<StrongPassword!123>' --public-access $MYIP --tags owner=lazaro phase=4"
+what = "Creates the Flexible Server with Burstable Standard_B1ms, 20 GiB storage, MySQL 8.4, admin lazaroadmin, public access for $MYIP, and the course tags."
+why = "This is the managed MySQL host. Public access plus one IP is the laptop path for this phase. Replace the password placeholder before you run it."
+
 [[steps]]
 kind = "look"
 title = "Look at what you chose"
-body = "Write down the fqdn. order-service will use that host name later. public should be Enabled, and the firewall should still be only your IP."
+body = """
+Read the live server. Write down the fqdn. order-service will use that host name later. Microsoft recommends the FQDN in connection strings because the server IP is not guaranteed to stay static.
+
+state should become Ready. public should be Enabled. The firewall should still be only your IP.
+"""
+pass2_body = "Show the Flexible Server state, FQDN, tier, SKU, and public network access. Success: you can point at the FQDN and see that public access is enabled."
 command = "az mysql flexible-server show -g $RG -n $SERVER --query \"{state:state, fqdn:fullyQualifiedDomainName, tier:sku.tier, sku:sku.name, public:network.publicNetworkAccess}\" -o json"
 hint = "az mysql flexible-server show for state, fqdn, tier, sku, public"
 check = "resource_type_in_group:rg-p4-mysql:Microsoft.DBforMySQL/flexibleServers"
 look_for = ["fqdn", "Ready", "Public"]
 
+[[steps.help]]
+cmd = "az mysql flexible-server show -g $RG -n $SERVER --query \"{state:state, fqdn:fullyQualifiedDomainName, tier:sku.tier, sku:sku.name, public:network.publicNetworkAccess}\" -o json"
+what = "Reads the live Flexible Server and prints state, FQDN, tier, SKU name, and public network access."
+why = "You confirm Azure stored the choices you made at create time, not only that create returned success."
+
 [[steps]]
 kind = "explain"
 title = "Network mode is a create-time choice"
-body = "You cannot casually flip public vs private later the way you flip a tag. Version 8.4 is the LTS the roadmap asks for."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "You cannot casually flip public vs private later the way you flip a tag. Microsoft documents that after a server is deployed with public or private access, you cannot modify the connectivity mode. Version 8.4 is the LTS the roadmap asks for. Flexible Server is PaaS: Azure patches the host. You do not SSH to MySQL."
+depth = "Public access means a public FQDN plus firewall rules. Private access means VNet integration and no public endpoint. This lab uses public access for your IP so the laptop can connect without building a VNet."
 stack = "order-service JDBC URL will use the fqdn and sslMode=REQUIRED."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "MySQL Flexible Server overview"
@@ -79,3 +147,7 @@ url = "https://learn.microsoft.com/azure/mysql/flexible-server/overview"
 [[steps.links]]
 label = "Networking concepts"
 url = "https://learn.microsoft.com/azure/mysql/flexible-server/concepts-networking"
+
+[[steps.links]]
+label = "az mysql flexible-server create"
+url = "https://learn.microsoft.com/cli/azure/mysql/flexible-server#az-mysql-flexible-server-create"

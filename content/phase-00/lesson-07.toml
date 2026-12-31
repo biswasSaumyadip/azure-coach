@@ -10,7 +10,7 @@ xp = 40
 kind = "mission"
 title = "Write five sentences from what you already did"
 body = "No new Azure resources. Use what you saw in Lessons 0.1 to 0.6."
-pass2_body = "No new Azure resources. Use what you saw in Lessons 0.1 to 0.6. Fill the flags yourself. Open Hint only if you stall."
+pass2_body = "No new Azure resources. Write the hierarchy, centralindia, ARM, CanNotDelete, and where credit lives from Lessons 0.1 to 0.6. Success: five sentences in your own words."
 pass3_body = "Explain the hierarchy, centralindia, ARM, CanNotDelete, and where credit lives, without looking at earlier screens."
 
 [[steps]]

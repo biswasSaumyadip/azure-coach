@@ -1,0 +1,645 @@
+# Course glossary. Admin mode writes this file.
+
+[[terms]]
+name = "Tenant"
+full_form = "Microsoft Entra tenant"
+aliases = ["tenant", "tenantId"]
+meaning = "The Microsoft Entra ID directory that holds your student account. A subscription sits inside a tenant. Tenant is the identity boundary; the subscription is the billing boundary."
+first_lesson = "0.1"
+
+[[terms]]
+name = "Subscription"
+full_form = "Azure subscription"
+aliases = ["subscription"]
+meaning = "The billing and quota boundary. Student credit lives on the subscription. Resource groups live in it."
+first_lesson = "0.1"
+
+[[terms]]
+name = "Resource group"
+full_form = "Azure resource group"
+aliases = ["resource group", "rg-"]
+meaning = "A folder for resources that share a lifecycle. Delete the group and the lab resources go with it."
+first_lesson = "0.3"
+
+[[terms]]
+name = "ARM"
+full_form = "Azure Resource Manager"
+aliases = ["ARM", "Azure Resource Manager"]
+meaning = "The Azure control plane. CLI, portal, and pipelines all ask Azure Resource Manager to create or change resources."
+first_lesson = "0.3"
+
+[[terms]]
+name = "Region"
+full_form = "Azure region"
+aliases = ["region", "$LOCATION", "centralindia"]
+meaning = "Where a resource lives, such as centralindia. On this student subscription, resources must use the policy list."
+first_lesson = "0.2"
+
+[[terms]]
+name = "CLI"
+full_form = "command-line interface"
+aliases = ["CLI", "Azure CLI", "az "]
+meaning = "A program you type commands into. Azure CLI is the `az` program. This course uses it from PowerShell."
+first_lesson = "0.1"
+
+[[terms]]
+name = "SKU"
+full_form = "stock keeping unit"
+aliases = ["SKU", "sku-name", "Standard_LRS", "Standard_B1ms"]
+meaning = "The size or pricing name of a resource. Standard_LRS is a storage SKU. Standard_B1ms is a VM or MySQL SKU. A SKU is not a region and not a resource name."
+first_lesson = "0.4"
+
+[[terms]]
+name = "VM"
+full_form = "virtual machine"
+aliases = ["VM", "vm-test", "virtual machine"]
+meaning = "A rented computer in Azure. You own the guest operating system, patches, and runtime. Azure owns the hardware."
+first_lesson = "0.8"
+
+[[terms]]
+name = "IaaS"
+full_form = "infrastructure as a service"
+aliases = ["IaaS", "infrastructure as a service"]
+meaning = "You rent a VM. Azure owns the hardware. You own the guest OS, patches, and runtime."
+first_lesson = "0.8"
+
+[[terms]]
+name = "PaaS"
+full_form = "platform as a service"
+aliases = ["PaaS", "platform as a service"]
+meaning = "Azure runs the service host. Storage, Key Vault, MySQL Flexible Server, and the AKS control plane are PaaS. You still own data, identity, and config."
+first_lesson = "0.8"
+
+[[terms]]
+name = "SaaS"
+full_form = "software as a service"
+aliases = ["SaaS", "software as a service"]
+meaning = "You use the finished app. Azure DevOps Boards and Microsoft 365 are SaaS."
+first_lesson = "0.8"
+
+[[terms]]
+name = "OS"
+full_form = "operating system"
+aliases = ["OS", "guest OS", "Ubuntu"]
+meaning = "The software that runs the machine, such as Ubuntu on the lab VM. On IaaS you patch it. On PaaS, Microsoft patches the host."
+first_lesson = "0.8"
+
+[[terms]]
+name = "SSH"
+full_form = "Secure Shell"
+aliases = ["SSH", "ssh "]
+meaning = "An encrypted remote login to a machine. The Phase 1 and Phase 2 VMs accept SSH. A storage account has no SSH door."
+first_lesson = "0.8"
+
+[[terms]]
+name = "Shared responsibility"
+full_form = "shared responsibility model"
+aliases = ["shared responsibility"]
+meaning = "Microsoft runs the cloud platform. You still own data, identities, and the network doors you open. The line moves with IaaS versus PaaS."
+first_lesson = "0.9"
+
+[[terms]]
+name = "Availability zone"
+full_form = "Azure availability zone"
+aliases = ["availability zone", "zones", "BlockedZones"]
+meaning = "A separate datacenter group inside a region. A single VM in one zone is a lab shape, not a zone-redundant SLA."
+first_lesson = "0.10"
+
+[[terms]]
+name = "SLA"
+full_form = "service-level agreement"
+aliases = ["SLA", "service level agreement"]
+meaning = "The uptime promise for a service at a given deployment shape. One VM has a weaker SLA than a zone-redundant service."
+first_lesson = "0.10"
+
+[[terms]]
+name = "LRS"
+full_form = "locally redundant storage"
+aliases = ["LRS", "Standard_LRS"]
+meaning = "Storage redundancy that keeps copies in one datacenter. This course uses Standard_LRS to save student credit. LRS does not survive a datacenter loss."
+first_lesson = "0.11"
+
+[[terms]]
+name = "ZRS"
+full_form = "zone-redundant storage"
+aliases = ["ZRS", "Standard_ZRS"]
+meaning = "Storage redundancy that copies data across availability zones in one region."
+first_lesson = "0.11"
+
+[[terms]]
+name = "GRS"
+full_form = "geo-redundant storage"
+aliases = ["GRS", "Standard_GRS"]
+meaning = "Storage redundancy that also copies data to a paired Azure region."
+first_lesson = "0.11"
+
+[[terms]]
+name = "Azure Policy"
+full_form = "Azure Policy"
+aliases = ["Azure Policy", "Policy assignment", "RequestDisallowedByPolicy"]
+meaning = "A guardrail on a scope. The student allowed-regions assignment is Deny. RBAC is who can try; Policy is what is allowed."
+first_lesson = "0.12"
+
+[[terms]]
+name = "Entra"
+full_form = "Microsoft Entra ID"
+aliases = ["Entra", "Microsoft Entra", "Azure AD", "AAD"]
+meaning = "Microsoft's identity service. Your student login, app identities, and managed identities live here. Older docs still say Azure AD."
+first_lesson = "1.1"
+
+[[terms]]
+name = "GUID"
+full_form = "globally unique identifier"
+aliases = ["GUID", "object id"]
+meaning = "A long unique id, such as the Entra user id saved in $ME. Role assignments use this id, not your email address."
+first_lesson = "1.1"
+
+[[terms]]
+name = "UPN"
+full_form = "user principal name"
+aliases = ["UPN", "userPrincipalName"]
+meaning = "The sign-in name of an Entra user, often like an email address. Copy it from CLI output. Do not type a personal Gmail address as the Azure user."
+first_lesson = "1.1"
+
+[[terms]]
+name = "Control plane"
+full_form = "Azure control plane"
+aliases = ["control plane"]
+meaning = "Managing the Azure resource itself: create the storage account, show the vault, assign a lock."
+first_lesson = "1.2"
+
+[[terms]]
+name = "Data plane"
+full_form = "Azure data plane"
+aliases = ["data plane", "data-plane"]
+meaning = "Using the resource: read a blob, get a secret, send a queue message. Owner does not automatically grant this."
+first_lesson = "1.2"
+
+[[terms]]
+name = "RBAC"
+full_form = "role-based access control"
+aliases = ["RBAC", "role assignment"]
+meaning = "Who can do what on which scope. A role on one storage account is not a role on the whole subscription."
+first_lesson = "1.2"
+
+[[terms]]
+name = "Managed identity"
+full_form = "Azure managed identity"
+aliases = ["managed identity", "id-orders"]
+meaning = "An Azure identity with no password. Azure holds the credential. A VM or pod can ask for a token."
+first_lesson = "1.4"
+
+[[terms]]
+name = "IMDS"
+full_form = "Instance Metadata Service"
+aliases = ["IMDS", "169.254.169.254"]
+meaning = "A local Azure endpoint on a VM that can hand the VM a token for its managed identity. The lab calls it with a Metadata header."
+first_lesson = "1.5"
+
+[[terms]]
+name = "IP"
+full_form = "Internet Protocol address"
+aliases = ["IP", "IPv4", "public IP", "private IP"]
+meaning = "The numeric address of a machine or service on a network. A private IP stays inside the VNet. A public IP can be reached from the internet."
+first_lesson = "2.1"
+
+[[terms]]
+name = "VNet"
+full_form = "virtual network"
+aliases = ["VNet", "vnet-learn", "virtual network"]
+meaning = "Your private network in Azure. Phase 2 uses vnet-learn with address range 10.10.0.0/16."
+first_lesson = "2.1"
+
+[[terms]]
+name = "Subnet"
+full_form = "virtual network subnet"
+aliases = ["subnet", "snet-app", "snet-pe"]
+meaning = "A smaller slice of a VNet. snet-app holds the VM. snet-pe holds the private endpoint."
+first_lesson = "2.1"
+
+[[terms]]
+name = "CIDR"
+full_form = "Classless Inter-Domain Routing"
+aliases = ["CIDR", "/16", "/24", "/32"]
+meaning = "A compact way to write an IPv4 range. The number after the slash is the prefix length. /16 is 65,536 addresses, /24 is 256, /32 is one IP."
+first_lesson = "2.1"
+
+[[terms]]
+name = "Prefix length"
+full_form = "CIDR prefix length"
+aliases = ["prefix length", "host bits"]
+meaning = "The /N in CIDR. A longer prefix is a smaller block: each extra prefix bit halves the address count. /25 is 128 addresses, half of a /24."
+first_lesson = "2.1"
+
+[[terms]]
+name = "Network address"
+full_form = "network address"
+aliases = ["network address", "broadcast address"]
+meaning = "The first address of a CIDR block names the network. The last address is broadcast. For 10.10.1.0/24 those are 10.10.1.0 and 10.10.1.255."
+first_lesson = "2.1"
+
+[[terms]]
+name = "Azure reserved IPs"
+full_form = "Azure reserved subnet addresses"
+aliases = ["Azure reserved", "five reserved", "usable hosts"]
+meaning = "Azure reserves five addresses in every subnet: network, broadcast, and three just after the network address. A /24 has 256 addresses and 251 that Azure can assign."
+first_lesson = "2.1"
+
+[[terms]]
+name = "NSG"
+full_form = "network security group"
+aliases = ["NSG", "nsg-app", "network security group"]
+meaning = "A firewall rule list on a subnet or NIC. Each rule allows or denies traffic. Lower priority number wins. Phase 2 allows SSH only from your public IP."
+first_lesson = "2.2"
+
+[[terms]]
+name = "Private IP"
+full_form = "private IP address"
+aliases = ["private IP", "RFC 1918", "RFC1918"]
+meaning = "An address that stays inside a private network. Phase 2 uses 10.10.0.0/16, which sits in 10.0.0.0/8. It is not reachable from the internet."
+first_lesson = "2.1"
+
+[[terms]]
+name = "Public IP"
+full_form = "public IP address"
+aliases = ["public IP", "public IP address"]
+meaning = "An internet-reachable address. Your laptop has one. The lab VM gets a Standard public IP so you can SSH."
+first_lesson = "2.1"
+
+[[terms]]
+name = "NIC"
+full_form = "network interface"
+aliases = ["NIC", "network interface"]
+meaning = "The Azure object that attaches a VM or private endpoint to a subnet. A VM NIC holds the private IP and optionally a public IP."
+first_lesson = "2.3"
+
+[[terms]]
+name = "DNS"
+full_form = "Domain Name System"
+aliases = ["DNS", "hostname"]
+meaning = "The system that turns a name such as a storage hostname into an IP address. Private DNS can make the same name resolve to a private IP inside the VNet."
+first_lesson = "2.1"
+
+[[terms]]
+name = "Route"
+full_form = "network route"
+aliases = ["route", "route table", "UDR", "system routes"]
+meaning = "Where a packet goes next. Azure installs system routes for the VNet. A custom route table can override them. An NSG does not route; it allows or denies."
+first_lesson = "2.1"
+
+[[terms]]
+name = "UDR"
+full_form = "user-defined route"
+aliases = ["UDR", "user-defined route"]
+meaning = "A custom route you add to a route table. This lab uses Azure system routes and does not create a UDR."
+first_lesson = "2.7"
+
+[[terms]]
+name = "Default outbound"
+full_form = "default outbound access"
+aliases = ["default outbound", "defaultOutboundAccess", "private subnet"]
+meaning = "New VNets default to private subnets. A VM with no public IP, NAT gateway, or load balancer outbound rule cannot reach the internet. The Phase 2 VM still can, because it has a public IP."
+first_lesson = "2.2"
+
+[[terms]]
+name = "Private endpoint"
+full_form = "Azure private endpoint"
+aliases = ["private endpoint", "pe-blob", "Private Link"]
+meaning = "A NIC with a private IP in your VNet that points at a service such as Blob over Private Link. Creating it does not close the public door."
+first_lesson = "2.5"
+
+[[terms]]
+name = "Private DNS"
+full_form = "Azure private DNS zone"
+aliases = ["private DNS", "privatelink", "split-horizon"]
+meaning = "Blob DNS CNAMEs the public hostname to privatelink.blob.core.windows.net. Inside the linked VNet, that name becomes 10.10.2.x. Outside, it stays public."
+first_lesson = "2.5"
+
+[[terms]]
+name = "CNAME"
+full_form = "canonical name DNS record"
+aliases = ["CNAME"]
+meaning = "A DNS record that points one name at another name. Blob public DNS uses a CNAME toward the privatelink name."
+first_lesson = "2.5"
+
+[[terms]]
+name = "Service endpoint"
+full_form = "virtual network service endpoint"
+aliases = ["service endpoint", "service endpoints"]
+meaning = "Lets a subnet reach a public Azure service over the Azure backbone. The service keeps its public IP. There is no private IP in your VNet."
+first_lesson = "2.7"
+
+[[terms]]
+name = "NAT gateway"
+full_form = "network address translation gateway"
+aliases = ["NAT gateway", "NAT"]
+meaning = "An explicit outbound internet path for a private subnet, using a public IP you own. This lab does not create one. The VM uses its own public IP instead."
+first_lesson = "2.7"
+
+[[terms]]
+name = "CNI"
+full_form = "Container Networking Interface"
+aliases = ["CNI", "Azure CNI", "CNI Overlay"]
+meaning = "The Kubernetes networking plugin. Azure CNI Overlay gives pods IPs from a separate overlay range so the node subnet is not consumed as fast."
+first_lesson = "2.7"
+
+[[terms]]
+name = "TLS"
+full_form = "Transport Layer Security"
+aliases = ["TLS", "TLS 1.2"]
+meaning = "Encryption for data in transit. Storage and MySQL in this course require TLS. Older docs often say SSL for the same job."
+first_lesson = "3.1"
+
+[[terms]]
+name = "SAS"
+full_form = "shared access signature"
+aliases = ["SAS", "user delegation SAS"]
+meaning = "A time-limited token that grants specific storage permissions. A user delegation SAS is signed with Entra, not with the storage account key."
+first_lesson = "3.3"
+
+[[terms]]
+name = "Key Vault"
+full_form = "Azure Key Vault"
+aliases = ["Key Vault", "keyvault"]
+meaning = "The secret store. Apps should read db-password from here with identity, not from YAML."
+first_lesson = "3.4"
+
+[[terms]]
+name = "App Configuration"
+full_form = "Azure App Configuration"
+aliases = ["App Configuration", "appconfig"]
+meaning = "Non-secret settings such as page size. It can also point at a Key Vault secret."
+first_lesson = "3.6"
+
+[[terms]]
+name = "FQDN"
+full_form = "fully qualified domain name"
+aliases = ["FQDN", "fqdn"]
+meaning = "The full DNS name of a server, such as mysql-….mysql.database.azure.com. You connect to the FQDN, not to the short server name."
+first_lesson = "4.1"
+
+[[terms]]
+name = "SSL"
+full_form = "Secure Sockets Layer"
+aliases = ["SSL", "ssl-mode"]
+meaning = "The older name still used by the mysql client flag --ssl-mode. Azure Database for MySQL requires an encrypted connection. Turning SSL off should fail."
+first_lesson = "4.2"
+
+[[terms]]
+name = "PITR"
+full_form = "point-in-time restore"
+aliases = ["PITR", "point-in-time restore", "restore-time"]
+meaning = "Restore a MySQL Flexible Server from backups to a chosen time. Azure creates a new server. It does not rewind the original in place."
+first_lesson = "4.4"
+
+[[terms]]
+name = "High availability"
+full_form = "high availability"
+aliases = ["high availability", "HA"]
+meaning = "Staying up when a host or zone fails. Backup and restore get data back later. Stop/start is a cost action, not HA."
+first_lesson = "4.7"
+
+[[terms]]
+name = "RPO"
+full_form = "recovery point objective"
+aliases = ["RPO"]
+meaning = "How much data you can afford to lose, measured in time. Point-in-time restore is about RPO."
+first_lesson = "4.7"
+
+[[terms]]
+name = "RTO"
+full_form = "recovery time objective"
+aliases = ["RTO"]
+meaning = "How long you can afford to be down while service is restored."
+first_lesson = "4.7"
+
+[[terms]]
+name = "JDK"
+full_form = "Java Development Kit"
+aliases = ["JDK"]
+meaning = "The Java tools used to compile the app. The Docker build stage uses a JDK image. The shipped runtime image uses a JRE."
+first_lesson = "5.1"
+
+[[terms]]
+name = "JRE"
+full_form = "Java Runtime Environment"
+aliases = ["JRE"]
+meaning = "The Java runtime that runs the compiled app. The order-service image ships a JRE, not the larger JDK."
+first_lesson = "5.1"
+
+[[terms]]
+name = "JVM"
+full_form = "Java Virtual Machine"
+aliases = ["JVM"]
+meaning = "The process that runs Java bytecode. A container memory limit that is too small can kill the JVM even when the laptop still has free RAM."
+first_lesson = "5.1"
+
+[[terms]]
+name = "ACR"
+full_form = "Azure Container Registry"
+aliases = ["ACR", "container registry", "$ACR"]
+meaning = "The Azure registry that stores container images. You push the Spring image here so AKS can pull it."
+first_lesson = "5.2"
+
+[[terms]]
+name = "AKS"
+full_form = "Azure Kubernetes Service"
+aliases = ["AKS", "aks-learn"]
+meaning = "Managed Kubernetes on Azure. This is the runtime for api-gateway, order-service, and document-service."
+first_lesson = "6.1"
+
+[[terms]]
+name = "OIDC"
+full_form = "OpenID Connect"
+aliases = ["OIDC", "OIDC issuer"]
+meaning = "The identity protocol AKS uses so a pod can prove which cluster and ServiceAccount it is. Workload Identity needs the cluster OIDC issuer."
+first_lesson = "6.1"
+
+[[terms]]
+name = "Gateway API"
+full_form = "Kubernetes Gateway API"
+aliases = ["Gateway API", "HTTPRoute"]
+meaning = "The public door into AKS. Only api-gateway should be exposed. The other services stay ClusterIP."
+first_lesson = "6.3"
+
+[[terms]]
+name = "Workload Identity"
+full_form = "Microsoft Entra Workload ID"
+aliases = ["Workload Identity", "federated credential"]
+meaning = "The AKS version of managed identity. The pod gets a token from its ServiceAccount. No client secret in YAML."
+first_lesson = "6.4"
+
+[[terms]]
+name = "CSI"
+full_form = "Container Storage Interface"
+aliases = ["CSI", "CSI driver", "Secrets Store CSI"]
+meaning = "A Kubernetes plugin interface. The Key Vault CSI driver mounts secrets into a pod as files."
+first_lesson = "6.5"
+
+[[terms]]
+name = "HPA"
+full_form = "Horizontal Pod Autoscaler"
+aliases = ["HPA", "HorizontalPodAutoscaler"]
+meaning = "A Kubernetes object that adds or removes pods when a metric such as CPU rises. The pods need CPU requests for that metric to work."
+first_lesson = "6.6"
+
+[[terms]]
+name = "CI"
+full_form = "continuous integration"
+aliases = ["CI", "CI/CD"]
+meaning = "Automatically building and testing a change when it is pushed. In this course the Azure DevOps pipeline runs Maven verify."
+first_lesson = "7.4"
+
+[[terms]]
+name = "CD"
+full_form = "continuous delivery"
+aliases = ["CD"]
+meaning = "Automatically deploying a change after a good build. Lesson 7.5 deploys to the dev environment and waits for approval before prod."
+first_lesson = "7.5"
+
+[[terms]]
+name = "PR"
+full_form = "pull request"
+aliases = ["PR", "pull request"]
+meaning = "A request to merge one branch into another. Branch policy can require a successful build and a linked work item before the merge."
+first_lesson = "7.2"
+
+[[terms]]
+name = "KQL"
+full_form = "Kusto Query Language"
+aliases = ["KQL", "ContainerLogV2"]
+meaning = "The query language for Azure Monitor logs. Use it to find one request or one pod log."
+first_lesson = "8.3"
+
+[[terms]]
+name = "DLQ"
+full_form = "dead-letter queue"
+aliases = ["DLQ", "dead-letter", "dead letter"]
+meaning = "The Service Bus holding queue for messages that could not be processed after the max delivery count. Lesson 9.2 forces a poison message into that queue."
+first_lesson = "9.2"
+
+[[terms]]
+name = "API"
+full_form = "application programming interface"
+aliases = ["API", "REST API"]
+meaning = "A defined way for one program to call another. Azure CLI, the portal, and your apps all call Azure APIs. A Blob list call is an API call."
+first_lesson = "1.5"
+
+[[terms]]
+name = "REST"
+full_form = "representational state transfer"
+aliases = ["REST", "REST API"]
+meaning = "An HTTP style of API. Lesson 1.5 lists blobs with a REST call: a URL, a Bearer token, and an HTTP status such as 200."
+first_lesson = "1.5"
+
+[[terms]]
+name = "URI"
+full_form = "uniform resource identifier"
+aliases = ["URI", "resource URI"]
+meaning = "The string that names a resource. IMDS token requests need a resource URI such as https://storage.azure.com/ so the token is meant for Blob Storage."
+first_lesson = "1.5"
+
+[[terms]]
+name = "HTTP"
+full_form = "Hypertext Transfer Protocol"
+aliases = ["HTTP", "HTTP 200", "HTTP/1.1"]
+meaning = "The request and response protocol browsers and APIs use. HTTP 200 means the call succeeded. HTTP 403 means the caller was refused."
+first_lesson = "1.5"
+
+[[terms]]
+name = "OAuth"
+full_form = "OAuth 2.0"
+aliases = ["OAuth", "oauth2", "Bearer"]
+meaning = "The token protocol Azure uses for delegated and app access. IMDS can hand a VM an OAuth token. The token is sent as Authorization: Bearer."
+first_lesson = "1.5"
+
+[[terms]]
+name = "RDP"
+full_form = "Remote Desktop Protocol"
+aliases = ["RDP"]
+meaning = "A graphical remote login, common on Windows. This course uses SSH on Ubuntu. MySQL Flexible Server offers neither RDP nor SSH to the host."
+first_lesson = "0.9"
+
+[[terms]]
+name = "CPU"
+full_form = "central processing unit"
+aliases = ["CPU", "vCPU", "millicores"]
+meaning = "The processor. VM sizes list vCPU count. Kubernetes CPU requests are often written in millicores, such as 100m."
+first_lesson = "0.8"
+
+[[terms]]
+name = "RAM"
+full_form = "random access memory"
+aliases = ["RAM", "memory"]
+meaning = "Working memory. A container memory limit that is too small can kill the JVM even when the laptop still has free RAM."
+first_lesson = "0.8"
+
+[[terms]]
+name = "VPN"
+full_form = "virtual private network"
+aliases = ["VPN", "VPN gateway"]
+meaning = "An encrypted tunnel between networks, often from an office or laptop into a VNet. Phase 2 names VPN and does not build one."
+first_lesson = "2.7"
+
+[[terms]]
+name = "YAML"
+full_form = "YAML Ain't Markup Language"
+aliases = ["YAML", "application.yml"]
+meaning = "A text format for config and Kubernetes or pipeline files. Secrets must not sit in YAML. Names and endpoints can."
+first_lesson = "3.7"
+
+[[terms]]
+name = "BOM"
+full_form = "bill of materials"
+aliases = ["BOM", "Spring Cloud Azure BOM"]
+meaning = "A Maven file that pins compatible library versions. Spring Cloud Azure BOM keeps the starters on matching versions."
+first_lesson = "3.7"
+
+[[terms]]
+name = "JDBC"
+full_form = "Java Database Connectivity"
+aliases = ["JDBC", "JDBC URL"]
+meaning = "The Java API for talking to a database. The order-service JDBC URL names the MySQL host, database, and TLS setting."
+first_lesson = "4.1"
+
+[[terms]]
+name = "SQL"
+full_form = "Structured Query Language"
+aliases = ["SQL", "mysql"]
+meaning = "The language used to create tables and read or write rows. Lesson 4.2 creates table ping and inserts a row."
+first_lesson = "4.2"
+
+[[terms]]
+name = "LTS"
+full_form = "long-term support"
+aliases = ["LTS"]
+meaning = "A release that stays supported for a long time. The roadmap uses MySQL 8.4 because it is an LTS version."
+first_lesson = "4.1"
+
+[[terms]]
+name = "JPA"
+full_form = "Jakarta Persistence API"
+aliases = ["JPA", "Spring Data JPA"]
+meaning = "The Java persistence API. Spring Data JPA maps Java objects to MySQL tables. Flyway still owns the schema changes."
+first_lesson = "4.6"
+
+[[terms]]
+name = "OOM"
+full_form = "out of memory"
+aliases = ["OOM", "OOMKilled", "OOM-kills"]
+meaning = "The container or process ran past its memory limit and was killed. Lesson 5.4 lowers the memory limit on purpose so you can see OOMKilled."
+first_lesson = "5.3"
+
+[[terms]]
+name = "SDK"
+full_form = "software development kit"
+aliases = ["SDK", "Azure SDK"]
+meaning = "A language library for calling a service. The Azure SDK can request Entra tokens. This course prefers identity and starters over keys in code."
+first_lesson = "6.4"
+
+[[terms]]
+name = "CRD"
+full_form = "custom resource definition"
+aliases = ["CRD", "SecretProviderClass"]
+meaning = "A Kubernetes extension type. SecretProviderClass is a CRD installed by the Key Vault CSI add-on. The pod volume names that class."
+first_lesson = "6.5"

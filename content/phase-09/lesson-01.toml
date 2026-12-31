@@ -10,32 +10,114 @@ xp = 30
 kind = "mission"
 title = "Optional: Basic Service Bus namespace and queue order-created"
 body = """
-Service Bus is a queue. order-service can drop a message, and another worker can pick it up later.
+Azure Service Bus is a managed message broker. A namespace holds queues. Queue order-created can hold an OrderCreated message until another worker picks it up.
 
-Same identity pattern as blobs: create the namespace, create the queue, then grant the data-plane role. Owner of the subscription is not enough to send a message with identity.
+Same identity pattern as blobs: create the namespace, create the queue, then grant the data-plane role. Owner of the subscription is not enough to send a message with Microsoft Entra ID.
+
+Success: resource group rg-p9-messaging holds a Basic namespace, queue order-created exists with max delivery count 5, and your user has Azure Service Bus Data Owner on the namespace.
 """
-pass2_body = "Optional: Basic Service Bus namespace and queue order-created. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Optional: Basic Service Bus namespace and queue order-created. Write the commands from memory."
+pass2_body = "Create resource group rg-p9-messaging, a Basic Service Bus namespace, and queue order-created, then grant yourself the Service Bus data-plane role. Success: the queue exists and you can send a message as your signed-in user."
+pass3_body = "Create a Basic Service Bus namespace and queue order-created, then grant yourself data-plane access."
 
 [[steps]]
 kind = "lab"
 title = "Create the group and the namespace"
-command = "$RG = \"rg-p9-messaging\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=9\n$SB = \"sb-lazaro-$(Get-Random -Maximum 99999)\"\naz servicebus namespace create -g $RG -n $SB -l $LOCATION --sku Basic"
+body = """
+This optional lab uses its own resource group so teardown in Lesson 9.2 cannot delete aks-learn.
+
+The namespace name must be globally unique. Basic SKU supports queues. Save the namespace name in $SB.
+"""
+pass2_body = "Create rg-p9-messaging and a Basic Service Bus namespace. Success: the namespace exists in that group and $SB holds its name."
+command = """
+$RG = "rg-p9-messaging"
+$LOCATION = "centralindia"
+az group create -n $RG -l $LOCATION --tags owner=lazaro phase=9
+$SB = "sb-lazaro-$(Get-Random -Maximum 99999)"
+az servicebus namespace create -g $RG -n $SB -l $LOCATION --sku Basic
+"""
 hint = "Create rg-p9-messaging and a Basic Service Bus namespace"
 check = "servicebus_in_group:rg-p9-messaging"
 look_for = ["Basic SKU", "$SB name"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-p9-messaging\"; $LOCATION = \"centralindia\""
+what = "Sets the Phase 9 resource group and the lab region."
+why = "Messaging resources stay in this group. Lesson 9.2 deletes the whole group."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=9"
+what = "Creates resource group rg-p9-messaging in centralindia."
+why = "The Service Bus namespace must live in a group. A dedicated group keeps this optional lab isolated."
+
+[[steps.help]]
+cmd = "$SB = \"sb-lazaro-$(Get-Random -Maximum 99999)\""
+what = "Builds a unique Service Bus namespace name and saves it in $SB."
+why = "Namespace names are globally unique DNS prefixes. The random suffix avoids a clash."
+
+[[steps.help]]
+cmd = "az servicebus namespace create -g $RG -n $SB -l $LOCATION --sku Basic"
+what = "Creates a Basic Service Bus namespace in rg-p9-messaging."
+why = "The namespace is the container for queues. Basic is enough for this queue lab."
+
 [[steps]]
 kind = "lab"
 title = "Create the queue and grant Data Owner"
-body = "max-delivery-count 5 means a poison message is dead-lettered after five tries. Save $SB_ID, then grant Azure Service Bus Data Owner to yourself."
-command = "az servicebus queue create -g $RG --namespace-name $SB -n order-created --max-delivery-count 5\n$SB_ID = (az servicebus namespace show -g $RG -n $SB --query id -o tsv).Trim()\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"Azure Service Bus Data Owner\" --scope $SB_ID"
+body = """
+max-delivery-count 5 means a message that is abandoned or whose lock expires five times is moved to the dead-letter queue.
+
+Save $SB_ID, then grant Azure Service Bus Data Owner to yourself. That role is the data plane. After the grant, send a test message as your user if you want to prove identity send works. Connection strings are not this lab.
+"""
+pass2_body = "Create queue order-created with a delivery limit of 5, save the namespace id, and grant yourself Service Bus data access. Success: queue order-created exists on the namespace."
+command = """
+az servicebus queue create -g $RG --namespace-name $SB -n order-created --max-delivery-count 5
+$SB_ID = (az servicebus namespace show -g $RG -n $SB --query id -o tsv).Trim()
+$ME = (az ad signed-in-user show --query id -o tsv).Trim()
+az role assignment create --assignee $ME --role "Azure Service Bus Data Owner" --scope $SB_ID
+"""
 hint = "Create queue order-created, save $SB_ID, grant Service Bus Data Owner"
 check = "servicebus_in_group:rg-p9-messaging"
 look_for = ["order-created"]
 
+[[steps.help]]
+cmd = "az servicebus queue create -g $RG --namespace-name $SB -n order-created --max-delivery-count 5"
+what = "Creates queue order-created on the namespace and sets max delivery count to 5."
+why = "Lesson 9.2 dead-letters a poison message after five failed deliveries. The default max delivery count is 10."
+
+[[steps.help]]
+cmd = "$SB_ID = (az servicebus namespace show -g $RG -n $SB --query id -o tsv).Trim()"
+what = "Reads the namespace ARM resource id and saves it in $SB_ID."
+why = "The role assignment scope is this id."
+
+[[steps.help]]
+cmd = "$ME = (az ad signed-in-user show --query id -o tsv).Trim()"
+what = "Reads your user object id and saves it in $ME."
+why = "The data-plane role is assigned to this object id."
+
+[[steps.help]]
+cmd = "az role assignment create --assignee $ME --role \"Azure Service Bus Data Owner\" --scope $SB_ID"
+what = "Gives your user Azure Service Bus Data Owner on the namespace."
+why = "Send and receive with Entra ID need a data-plane role. Subscription Owner does not grant message send by itself."
+
 [[steps]]
 kind = "explain"
 title = "Identity again"
-body = "Data Owner is the data-plane role, same pattern as blobs."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Data Owner is the data-plane role, same pattern as blobs. The namespace is the broker. The queue stores messages until a consumer settles them."
+depth = "A dead-letter queue is a subqueue of order-created. You do not create it separately. Lesson 9.2 fills it with a poison message."
+stack = "order-service can publish OrderCreated. document-service can consume it later, even if the publisher is already done."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "What is Azure Service Bus"
+url = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-messaging-overview"
+
+[[steps.links]]
+label = "az servicebus namespace create"
+url = "https://learn.microsoft.com/cli/azure/servicebus/namespace"
+
+[[steps.links]]
+label = "az servicebus queue create"
+url = "https://learn.microsoft.com/cli/azure/servicebus/queue"

@@ -9,24 +9,88 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "HPA on order-service, check upgrades, set patch auto-upgrade, then stop the cluster"
-pass2_body = "HPA on order-service, check upgrades, set patch auto-upgrade, then stop the cluster. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "HPA on order-service, check upgrades, set patch auto-upgrade, then stop the cluster. Write the commands from memory."
+body = """
+Horizontal Pod Autoscaler adds order-service pods when CPU rises. The pods need CPU requests for that metric to work.
+
+Then read available AKS upgrades and set the cluster auto-upgrade channel to patch, which applies patch releases inside the current minor version.
+
+Success: an HPA for order-service exists, you can name an available upgrade, auto-upgrade channel is patch, and aks-learn is stopped at the end of the session.
+"""
+pass2_body = "Create a Horizontal Pod Autoscaler for order-service in namespace apps, list available AKS upgrades, set the cluster auto-upgrade channel to patch, then stop aks-learn. Success: HPA is present, patch auto-upgrade is set, and the cluster is stopped."
+pass3_body = "Autoscale order-service, set aks-learn patch auto-upgrade, then stop the cluster."
 
 [[steps]]
 kind = "lab"
 title = "Scale and upgrade channel"
-command = "kubectl autoscale deployment order-service -n apps --cpu-percent=70 --min=1 --max=3\nkubectl get hpa -n apps\n\naz aks get-upgrades -g $RG -n aks-learn -o table\naz aks update -g $RG -n aks-learn --auto-upgrade-channel patch"
+body = """
+kubectl autoscale creates a HorizontalPodAutoscaler for Deployment order-service. Target CPU is 70 percent of requested CPU, with 1 to 3 pods. Microsoft Learn: HPA computes utilization from pod CPU requests, so those requests must be set.
+
+This kubectl still accepts --cpu-percent=70 and prints that the flag is deprecated. The current flag is --cpu=70%. If your kubectl rejects --cpu-percent, run the same autoscale command with --cpu=70%.
+
+Then list cluster upgrades and set auto-upgrade channel patch. Patch keeps the minor version and applies the latest supported patch. Stop the cluster after this lab.
+"""
+pass2_body = "Autoscale order-service between 1 and 3 pods on CPU, list aks-learn upgrades, and set patch auto-upgrade. Success: kubectl shows the HPA and the cluster channel is patch."
+command = """
+kubectl autoscale deployment order-service -n apps --cpu-percent=70 --min=1 --max=3
+kubectl get hpa -n apps
+
+az aks get-upgrades -g $RG -n aks-learn -o table
+az aks update -g $RG -n aks-learn --auto-upgrade-channel patch
+"""
 hint = "kubectl autoscale, get hpa, az aks get-upgrades, auto-upgrade-channel patch"
 check = "self"
+fail_hint = "If kubectl rejects --cpu-percent, run kubectl autoscale deployment order-service -n apps --cpu=70% --min=1 --max=3. The HPA still needs CPU requests on the pods."
 look_for = ["HPA", "patch auto-upgrade"]
+
+[[steps.help]]
+cmd = "kubectl autoscale deployment order-service -n apps --cpu-percent=70 --min=1 --max=3"
+what = "Creates a Horizontal Pod Autoscaler for Deployment order-service in namespace apps, targeting 70 percent CPU, with 1 to 3 replicas."
+why = "HPA changes replica count from CPU usage. Microsoft Learn: utilization is computed from pod CPU requests, so those requests must be set. --cpu-percent=70 is the course flag for that 70 percent target. This kubectl prints that --cpu-percent is deprecated; --cpu=70% is the current equivalent."
+
+[[steps.help]]
+cmd = "kubectl get hpa -n apps"
+what = "Lists Horizontal Pod Autoscaler objects in namespace apps."
+why = "You confirm the HPA exists and can read TARGETS, MINPODS, MAXPODS, and REPLICAS."
+
+[[steps.help]]
+cmd = "az aks get-upgrades -g $RG -n aks-learn -o table"
+what = "Lists Kubernetes versions this cluster can upgrade to."
+why = "You see control plane and node pool upgrade options before you change the auto-upgrade channel."
+
+[[steps.help]]
+cmd = "az aks update -g $RG -n aks-learn --auto-upgrade-channel patch"
+what = "Sets the cluster auto-upgrade channel to patch."
+why = "Patch applies the latest supported patch in the current minor version. It does not move the cluster to a newer minor version by itself."
 
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "HPA adds pods when CPU rises. Stop the cluster after the lab so the extra capacity does not sit overnight."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "HPA adds pods when CPU rises. Stop the cluster after the lab so the extra capacity does not sit overnight. Auto-upgrade channel patch is a cluster setting; a stopped cluster upgrades node pools when they start."
+depth = "HPA needs metrics-server and CPU requests. If max replicas cannot schedule, the bottleneck is node capacity, not the HPA object."
+stack = "order-service is the API that should grow under load. MySQL connection limits still cap how far replica count can go."
 
 [[steps]]
 kind = "notes"
 title = "Phase 6 in your words"
 body = "Explain each aks create flag you used. Explain the federated credential chain. Confirm you stop the cluster after every session."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Horizontal Pod Autoscaling on AKS"
+url = "https://learn.microsoft.com/azure/aks/horizontal-pod-autoscaler"
+
+[[steps.links]]
+label = "Scale applications in AKS"
+url = "https://learn.microsoft.com/azure/aks/tutorial-kubernetes-scale"
+
+[[steps.links]]
+label = "Automatically upgrade an AKS cluster"
+url = "https://learn.microsoft.com/azure/aks/auto-upgrade-cluster"
+
+[[steps.links]]
+label = "AKS scaling overview"
+url = "https://learn.microsoft.com/azure/aks/concepts-scale"

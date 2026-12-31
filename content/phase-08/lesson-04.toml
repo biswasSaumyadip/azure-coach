@@ -9,33 +9,110 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Email action group, CPU alert, then disable AKS logs and stop the cluster"
-pass2_body = "Email action group, CPU alert, then disable AKS logs and stop the cluster. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Email action group, CPU alert, then disable AKS logs and stop the cluster. Write the commands from memory."
+body = """
+An action group is the notify path. Action group ag-me sends email. Metric alert aks-node-cpu-high watches aks-learn node CPU.
+
+Replace you@example.com with your mailbox. After the lab, disable AKS log ingestion and stop the cluster.
+
+Success: the action group and alert exist, logs are disabled, and aks-learn power state is Stopped.
+"""
+pass2_body = "Create email action group ag-me, create a node CPU metric alert on aks-learn, then disable AKS monitor logs and stop the cluster. Success: the alert can notify you, log ingestion is off, and aks-learn is Stopped."
+pass3_body = "Create the CPU alert with an email action group, then disable AKS logs and stop aks-learn."
 
 [[steps]]
 kind = "lab"
 title = "Alert"
-command = "az monitor action-group create -g $RG -n ag-me --short-name me `\n  --action email lazaro \"you@example.com\"\n\n$AKS_ID = (az aks show -g $RG -n aks-learn --query id -o tsv).Trim()\naz monitor metrics alert create -g $RG -n aks-node-cpu-high --scopes $AKS_ID `\n  --condition \"avg node_cpu_usage_percentage > 80\" --window-size 5m --evaluation-frequency 1m `\n  --action ag-me"
+body = """
+Replace you@example.com with an address you can open. Create action group ag-me, then save the aks-learn resource id and create metric alert aks-node-cpu-high.
+
+The condition is average node CPU greater than 80 percent, evaluated every 1 minute over a 5-minute window. The alert sends mail through ag-me. Metrics can take several minutes to appear after the cluster is running.
+"""
+pass2_body = "Create action group ag-me with your email, then create metric alert aks-node-cpu-high on aks-learn. Success: both resources exist in rg-p6-aks."
+command = """
+az monitor action-group create -g $RG -n ag-me --short-name me `
+  --action email lazaro "you@example.com"
+
+$AKS_ID = (az aks show -g $RG -n aks-learn --query id -o tsv).Trim()
+az monitor metrics alert create -g $RG -n aks-node-cpu-high --scopes $AKS_ID `
+  --condition "avg node_cpu_usage_percentage > 80" --window-size 5m --evaluation-frequency 1m `
+  --action ag-me
+"""
 hint = "Replace the email. Create action group and metrics alert on the AKS id"
 check = "self"
 look_for = ["action group", "CPU alert"]
 
+[[steps.help]]
+cmd = "az monitor action-group create -g $RG -n ag-me --short-name me --action email lazaro \"you@example.com\""
+what = "Creates action group ag-me with short name me and an email receiver named lazaro."
+why = "An alert without an action group can fire in Azure and still notify nobody. Replace the placeholder address with your mailbox."
+
+[[steps.help]]
+cmd = "$AKS_ID = (az aks show -g $RG -n aks-learn --query id -o tsv).Trim()"
+what = "Reads the aks-learn ARM resource id and saves it in $AKS_ID."
+why = "The metric alert scope must be the cluster resource id, not only the cluster name."
+
+[[steps.help]]
+cmd = "az monitor metrics alert create ... --condition \"avg node_cpu_usage_percentage > 80\" --window-size 5m --evaluation-frequency 1m --action ag-me"
+what = "Creates metric alert aks-node-cpu-high on the AKS id. It averages node CPU over 5 minutes, checks every 1 minute, fires above 80, and notifies ag-me."
+why = "This is the email path for a hot node. The metric name is the AKS node CPU percentage metric."
+
 [[steps]]
 kind = "teardown"
 title = "Turn logs down and stop"
-command = "az aks update -g $RG -n aks-learn --disable-azure-monitor-logs\naz aks stop -g $RG -n aks-learn"
+body = """
+Disable Azure Monitor log ingestion on aks-learn, then stop the cluster.
+
+Log ingestion costs money against the workspace. A running node costs compute. You run both commands. Azure Coach will not stop the cluster for you.
+"""
+pass2_body = "Disable AKS monitor logs on aks-learn, then stop the cluster. Success: log ingestion is off and power state is Stopped."
+command = """
+az aks update -g $RG -n aks-learn --disable-azure-monitor-logs
+az aks stop -g $RG -n aks-learn
+"""
 hint = "disable-azure-monitor-logs, then az aks stop"
 check = "aks_power:rg-p6-aks:aks-learn:Stopped"
 fail_hint = "Stop aks-learn after the alert lab so the node does not sit overnight."
 look_for = ["logs disabled", "cluster Stopped"]
 
+[[steps.help]]
+cmd = "az aks update -g $RG -n aks-learn --disable-azure-monitor-logs"
+what = "Turns off Azure Monitor log collection on aks-learn."
+why = "The lab needed container logs. Leaving ingestion on keeps filling law-learn toward the daily cap."
+
+[[steps.help]]
+cmd = "az aks stop -g $RG -n aks-learn"
+what = "Stops aks-learn, including the control plane and nodes."
+why = "A forgotten running node is the expensive leftover after the monitoring lab."
+
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "An alert is useful only if someone is notified. After the lab, turn logs down and stop AKS."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "An alert is useful only if someone is notified. After the lab, turn logs down and stop AKS. The daily cap from Lesson 8.1 stays on the workspace."
+depth = "Metric alerts watch platform metrics such as node CPU. Log queries in Lesson 8.3 are a different store. Action groups are reusable across alerts."
+stack = "A CPU page on aks-learn is how you hear about a hot node before the gateway starts failing."
 
 [[steps]]
 kind = "notes"
 title = "Phase 8 in your words"
 body = "How do you open one request and see gateway, service and MySQL/Blob? How do you find a pod log with KQL?"
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Create a metric alert rule"
+url = "https://learn.microsoft.com/azure/azure-monitor/alerts/alerts-create-metric-alert-rule"
+
+[[steps.links]]
+label = "az monitor action-group"
+url = "https://learn.microsoft.com/cli/azure/monitor/action-group"
+
+[[steps.links]]
+label = "az monitor metrics alert"
+url = "https://learn.microsoft.com/cli/azure/monitor/metrics/alert"
+
+[[steps.links]]
+label = "Stop and start an AKS cluster"
+url = "https://learn.microsoft.com/azure/aks/start-stop-cluster"

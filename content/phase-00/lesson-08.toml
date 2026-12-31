@@ -9,38 +9,62 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Sort a VM, a storage account, and Azure DevOps into IaaS, PaaS, and SaaS"
-body = "Phase 0 already created a storage account. Later labs create VMs, MySQL, and AKS. This lesson names the service model behind those choices. Create nothing that costs money."
-pass2_body = "Sort a VM, a storage account, MySQL, AKS, and Azure DevOps into IaaS, PaaS, and SaaS. Fill the flags yourself. Open Hint only if you stall."
+body = "Name the service model behind a VM, storage, MySQL, AKS, and Azure DevOps. Create nothing that costs money. Success: you can say who owns the guest OS for each one."
+pass2_body = "Sort a VM, a storage account, MySQL, AKS, and Azure DevOps into IaaS, PaaS, and SaaS. Success: you can name one example of each from this course."
 pass3_body = "Name IaaS, PaaS, and SaaS with one Azure example each from this course. Write the read-only commands yourself."
 
 [[steps]]
 kind = "lab"
 title = "List the IaaS catalog in this region"
-body = "A VM size list is the IaaS catalog. You pick CPU, RAM, and later you patch the guest OS."
+body = "IaaS means you rent a VM size. This command lists virtual machine SKU names in centralindia. You pick CPU and RAM. Later you patch the guest OS."
+pass2_body = "List a few virtual machine sizes available in the lab region. Success: you see Standard_ size names, which is the IaaS catalog."
 command = "$LOCATION = \"centralindia\"\naz vm list-skus -l $LOCATION --resource-type virtualMachines --query \"[?resourceType=='virtualMachines'].name\" -o tsv | Select-Object -First 8"
 hint = "Set $LOCATION, then az vm list-skus for virtualMachines in that region"
 check = "self"
 look_for = ["Standard_ VM size names"]
 
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\""
+what = "Sets the lab region again in case this is a new PowerShell window."
+why = "list-skus needs a region. Student resources use centralindia unless a later SKU is missing there."
+
+[[steps.help]]
+cmd = "az vm list-skus -l $LOCATION --resource-type virtualMachines --query \"[?resourceType=='virtualMachines'].name\" -o tsv | Select-Object -First 8"
+what = "Asks Azure for VM SKUs in that region, keeps the names, and prints the first eight."
+why = "Those names are IaaS sizes. You choose one later when you create a VM. Azure does not hide the guest OS from you."
+
 [[steps]]
 kind = "lab"
 title = "List PaaS providers, not VM sizes"
-body = "Storage, Key Vault, and MySQL are resource providers. You do not pick the host OS for them."
+body = "PaaS services are resource providers. This command lists Storage, Key Vault, MySQL, and Container Service and whether they are registered on the subscription. You do not pick a guest OS for them."
+pass2_body = "List the Azure resource providers for Storage, Key Vault, MySQL, and AKS. Success: those provider names appear, and you can say they are not VM sizes."
 command = "az provider list --query \"[?namespace=='Microsoft.Storage' || namespace=='Microsoft.KeyVault' || namespace=='Microsoft.DBforMySQL' || namespace=='Microsoft.ContainerService'].{provider:namespace, state:registrationState}\" -o table"
 hint = "az provider list, then filter Storage, KeyVault, DBforMySQL, and ContainerService"
 check = "self"
 look_for = ["Microsoft.Storage", "Microsoft.DBforMySQL", "Microsoft.ContainerService"]
 
+[[steps.help]]
+cmd = "az provider list --query \"[?namespace=='Microsoft.Storage' || namespace=='Microsoft.KeyVault' || namespace=='Microsoft.DBforMySQL' || namespace=='Microsoft.ContainerService'].{provider:namespace, state:registrationState}\" -o table"
+what = "Lists resource providers on the subscription and keeps the four namespaces this course uses, with registration state."
+why = "A provider is the Azure service family. Storage and Key Vault are PaaS. You manage data and access, not the host OS."
+
 [[steps]]
 kind = "break"
 title = "Storage has no SSH door"
-body = "A storage account is not a VM. Ask Azure for a VM with a storage-style name and read the failure."
+body = "Ask Azure for a VM named like a storage account. The command should fail. A storage account is not a machine you can SSH to."
+pass2_body = "Ask Azure to show a VM that does not exist, using a storage-style name. Success: the command fails, and you can say why storage has no SSH door."
 command = "az vm show -g rg-p0-basics -n stnotavm -o table"
 hint = "az vm show against a name that is not a VM"
 check = "self"
 fail_hint = "The command should fail. If rg-p0-basics is already gone, the missing group is also a valid failure. Read the error."
-question = "Why can you SSH to a VM later, but never SSH to the storage account document-service uses?"
+intentional_fail = true
+question = "Why can a later lab SSH to a VM, while the storage account document-service uses has no SSH door at all?"
 look_for = ["ResourceNotFound or a missing VM error"]
+
+[[steps.help]]
+cmd = "az vm show -g rg-p0-basics -n stnotavm -o table"
+what = "Asks Azure Resource Manager for a virtual machine named stnotavm."
+why = "The failure shows that storage is a different resource type. SSH is an IaaS guest action, not a storage action."
 
 [[steps]]
 kind = "explain"
@@ -59,9 +83,9 @@ kind = "read"
 title = "Read after the check"
 
 [[steps.links]]
-label = "What is IaaS"
-url = "https://learn.microsoft.com/azure/architecture/guide/technology-choices/compute-decision-tree"
-
-[[steps.links]]
 label = "Shared responsibility in the cloud"
 url = "https://learn.microsoft.com/azure/security/fundamentals/shared-responsibility"
+
+[[steps.links]]
+label = "az vm list-skus"
+url = "https://learn.microsoft.com/cli/azure/vm#az-vm-list-skus"

@@ -12,65 +12,160 @@ title = "Upload hello.txt with --auth-mode login"
 body = """
 Phase 1 showed that Owner can create a container and still get 403 on blob list. This lesson grants the missing data-plane role, then uploads with your identity.
 
+Azure objects: resource group rg-p3-data, a StorageV2 account, container documents, blob hello.txt, and a Storage Blob Data Contributor assignment on your Entra user.
+
 Keep one PowerShell window. You will save $RG, $ME, $ST, and $ST_ID.
 
 Do the work in this order:
 1. Create rg-p3-data and save your user id in $ME
 2. Create a storage account with public blob access off and TLS 1.2
 3. Grant yourself Storage Blob Data Contributor on that account
-4. Wait a minute for the role, then create container documents and upload hello.txt with --auth-mode login
+4. Wait a minute for the role, then create container documents and upload hello.txt with your Entra login
+
+Success: hello.txt is listed in documents, and the upload used your identity rather than an account key.
 """
-pass2_body = "Upload hello.txt with --auth-mode login. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create rg-p3-data, a TLS1_2 storage account, grant Storage Blob Data Contributor, upload with login auth."
+pass2_body = "Create rg-p3-data and a TLS 1.2 storage account, grant yourself Storage Blob Data Contributor on that account, then upload hello.txt with your Entra identity. Success: hello.txt appears in the documents container."
+pass3_body = "Create the Phase 3 data group and storage account, grant the blob data role to your user, and upload hello.txt with identity. Success: the blob is listed and no account key was used."
 
 [[steps]]
 kind = "lab"
 title = "Create the group and save your user id"
-body = "$ME is your Entra object id. Role assignments need that id, not your email."
+body = """
+This step creates the Phase 3 data group and saves your Entra object id.
+
+$ME is your Entra object id. Role assignments need that id, not your email. Later storage, Key Vault, and App Configuration labs reuse $RG, $LOCATION, and $ME.
+"""
+pass2_body = "Create rg-p3-data in the lab region and save your Entra object id. Success: the group exists and $ME holds a GUID."
 command = "$RG = \"rg-p3-data\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=3\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()"
 hint = "az group create rg-p3-data, then save $ME from signed-in-user"
 check = "group_exists:rg-p3-data"
 look_for = ["rg-p3-data", "a GUID in $ME"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-p3-data\""
+what = "Saves the Phase 3 resource group name in $RG."
+why = "Every later Phase 3 resource lives in this group. Teardown deletes the group by this name."
+
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\""
+what = "Saves the lab region in $LOCATION."
+why = "Student Policy allows this region. Later creates in this phase reuse the same variable."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=3"
+what = "Creates rg-p3-data in centralindia and tags it owner=lazaro and phase=3."
+why = "Storage, Key Vault, and App Configuration must live in a resource group. The tags match the rest of the course."
+
+[[steps.help]]
+cmd = "$ME = (az ad signed-in-user show --query id -o tsv).Trim()"
+what = "Reads the signed-in user's Entra object id and stores the trimmed GUID in $ME."
+why = "az role assignment create needs the object id of the principal. Email is not the assignee id used here."
+
 [[steps]]
 kind = "lab"
 title = "Create the storage account"
-body = "The name must be globally unique, lowercase, 3 to 24 characters. Get-Random keeps it unique. Save $ST_ID. Later role commands use that id as the scope."
+body = """
+This step creates the blob account that document-service will later use.
+
+The name must be globally unique, lowercase, 3 to 24 characters. Get-Random keeps it unique. Public blob access stays off. Minimum TLS is 1.2. Save $ST_ID. Later role commands use that ARM id as the scope.
+
+LRS is the cheap lab redundancy from Phase 0. It is not backup. Lesson 3.2 adds delete retention so a mistaken blob delete can be recovered.
+"""
+pass2_body = "Create a uniquely named StorageV2 account in rg-p3-data with public blob access off and TLS 1.2, then save its ARM id. Success: the account exists in rg-p3-data."
 command = "$ST = \"stlazarop3$(Get-Random -Maximum 99999)\"\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --kind StorageV2 `\n  --allow-blob-public-access false --min-tls-version TLS1_2 --tags owner=lazaro phase=3\n$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()"
 hint = "Create the storage account, then save $ST_ID"
 check = "storage_in_group:rg-p3-data"
 look_for = ["TLS1_2", "storage account name"]
 
+[[steps.help]]
+cmd = "$ST = \"stlazarop3$(Get-Random -Maximum 99999)\""
+what = "Builds a storage account name from a prefix plus a random number and saves it in $ST."
+why = "Storage account names are global DNS names. A random suffix avoids a collision with someone else's account."
+
+[[steps.help]]
+cmd = "az storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --kind StorageV2 --allow-blob-public-access false --min-tls-version TLS1_2 --tags owner=lazaro phase=3"
+what = "Creates a StorageV2 account with LRS, public blob access off, TLS 1.2 minimum, and the course tags."
+why = "This is the blob store for documents. The safe defaults match later identity-based blob labs. LRS keeps copies in one datacenter to save student credit."
+
+[[steps.help]]
+cmd = "$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()"
+what = "Reads the storage account ARM id and saves the trimmed value in $ST_ID."
+why = "The role assignment is scoped to this account id, not to the whole subscription."
+
 [[steps]]
 kind = "lab"
 title = "Grant the blob data role"
-body = "This is the data-plane role. Without it, --auth-mode login still gets 403. Azure can take a minute to apply the role."
+body = """
+This is the data-plane role for blobs. Owner and Contributor can manage the storage account. They do not automatically let your Entra token read or write blob data.
+
+Storage Blob Data Contributor grants read, write, and delete on blob data. Without it, login auth still gets 403. Azure can take a minute to apply the role. Microsoft documents that role changes can take several minutes to propagate.
+"""
+pass2_body = "Grant your Entra user Storage Blob Data Contributor on the Phase 3 storage account. Success: the role assignment is created on that account."
 command = "az role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
 hint = "Storage Blob Data Contributor on $ST_ID for $ME"
 check = "self"
 look_for = ["role assignment created"]
 
+[[steps.help]]
+cmd = "az role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+what = "Assigns Storage Blob Data Contributor to your user, scoped to the storage account id."
+why = "Microsoft Entra authorization for blobs needs an explicit data-plane role. Creating the account does not assign that role to you."
+
 [[steps]]
 kind = "lab"
 title = "Upload hello.txt with login"
-body = "If this returns 403, wait and retry. Keep --auth-mode login so the CLI uses your Entra token, not the account key."
+body = """
+Wait for the role if needed, then create container documents, write a local hello.txt, upload it, and list the container.
+
+Keep --auth-mode login so Azure CLI uses your Entra token, not the account key. If this returns 403, wait and retry. The blob name is hello.txt inside container documents.
+"""
+pass2_body = "Create container documents, upload hello.txt, and list the container using your Entra login. Success: hello.txt is in the list."
 command = "az storage container create --account-name $ST -n documents --auth-mode login\nSet-Content -Path hello.txt -Value \"hello\"\naz storage blob upload --account-name $ST -c documents -n hello.txt -f hello.txt --auth-mode login\naz storage blob list --account-name $ST -c documents --auth-mode login -o table"
 hint = "Create container documents, upload hello.txt, list blobs, all with --auth-mode login"
 check = "storage_in_group:rg-p3-data"
 fail_hint = "Wait for RBAC. Keep --auth-mode login."
 look_for = ["hello.txt"]
 
+[[steps.help]]
+cmd = "az storage container create --account-name $ST -n documents --auth-mode login"
+what = "Creates container documents in the storage account, authorizing with your Entra login."
+why = "A blob lives in a container. documents is the container name later document-service labs use."
+
+[[steps.help]]
+cmd = "Set-Content -Path hello.txt -Value \"hello\""
+what = "Writes a local file named hello.txt whose contents are hello."
+why = "The upload command needs a local file. The blob name will match this file name."
+
+[[steps.help]]
+cmd = "az storage blob upload --account-name $ST -c documents -n hello.txt -f hello.txt --auth-mode login"
+what = "Uploads local hello.txt as blob hello.txt in container documents, using your Entra token."
+why = "This is the data-plane write. Login auth proves the role assignment, not the account key."
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c documents --auth-mode login -o table"
+what = "Lists blobs in documents as a table, still using your Entra login."
+why = "The list is the live proof that the upload landed. You should see hello.txt."
+
 [[steps]]
 kind = "explain"
 title = "Identity, not a key"
-body = "The upload used your Entra token. No account key in the command. That is the same pattern document-service will use later."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
-stack = "document-service will do this upload with a managed identity later."
+body = "The upload used your Entra token. No account key was in the command. Microsoft Entra authenticates the user and returns an OAuth token. Azure RBAC then authorizes the blob request. That is the same pattern document-service will use later with DefaultAzureCredential."
+depth = "Control plane roles such as Owner manage the storage account. Data plane roles such as Storage Blob Data Contributor authorize blob reads and writes. Creating an account does not assign blob data access."
+stack = "document-service will do this upload with a managed identity later. The YAML should hold the account name, not a key."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "Introduction to Blob Storage"
 url = "https://learn.microsoft.com/azure/storage/blobs/storage-blobs-introduction"
+
+[[steps.links]]
+label = "Authorize blob access with Microsoft Entra ID"
+url = "https://learn.microsoft.com/azure/storage/blobs/authorize-access-azure-active-directory"
+
+[[steps.links]]
+label = "az storage account create"
+url = "https://learn.microsoft.com/cli/azure/storage/account#az-storage-account-create"

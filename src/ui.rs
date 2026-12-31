@@ -12,6 +12,7 @@ use crate::coach;
 use crate::content;
 use crate::glossary;
 use crate::mcq;
+use crate::glossary::Term;
 use crate::model::{pass_name, Course, Lesson, Mcq, Progress, Step, StepKind};
 use crate::progress::{self, Loaded};
 use crate::shortcuts::{self, Action, Keymap};
@@ -37,8 +38,8 @@ const REFERENCE_LINKS: &[(&str, &str)] = &[
         "https://learn.microsoft.com/cli/azure/reference-index",
     ),
     (
-        "kubectl quick reference",
-        "https://kubernetes.io/docs/reference/kubectl/quick-reference/",
+        "kubectl on AKS",
+        "https://learn.microsoft.com/azure/aks/learn/quick-kubernetes-deploy-cli",
     ),
     (
         "Azure built-in roles",
@@ -122,6 +123,7 @@ pub struct CoachApp {
     save_path: Option<PathBuf>,
     screen: Screen,
     nav_stack: Vec<Screen>,
+    nav_forward: Vec<Screen>,
     open_phase: Option<u8>,
     hint_open: bool,
     check: Option<CheckResult>,
@@ -137,12 +139,17 @@ pub struct CoachApp {
     paste_draft: String,
     coach_notes: Vec<String>,
     glossary_query: String,
+    glossary: Vec<Term>,
     notice: Option<Notice>,
     quiz: Option<QuizSession>,
     pending_jump: Option<u8>,
     shortcuts: Keymap,
     shortcut_path: Option<PathBuf>,
     rebinding: Option<Action>,
+    admin_mode: bool,
+    admin_ask: bool,
+    lesson_edit: Option<Lesson>,
+    glossary_alias_drafts: Vec<String>,
 }
 
 // State and actions.
@@ -177,6 +184,7 @@ impl CoachApp {
             save_path,
             screen: Screen::Learn,
             nav_stack: Vec::new(),
+            nav_forward: Vec::new(),
             open_phase: None,
             hint_open: false,
             check: None,
@@ -192,12 +200,17 @@ impl CoachApp {
             paste_draft: String::new(),
             coach_notes: Vec::new(),
             glossary_query: String::new(),
+            glossary: content::load_glossary().unwrap_or_default(),
             notice: None,
             quiz: None,
             pending_jump: None,
             shortcuts: Keymap::defaults(),
             shortcut_path: None,
             rebinding: None,
+            admin_mode: false,
+            admin_ask: false,
+            lesson_edit: None,
+            glossary_alias_drafts: Vec::new(),
         };
         app.open_phase = app.lesson().map(|l| l.phase);
         app.sync_reviews();
@@ -346,22 +359,42 @@ impl CoachApp {
             return;
         }
         self.clear_passing_notice();
-        self.nav_stack.push(self.screen);
-        if self.nav_stack.len() > 24 {
-            self.nav_stack.remove(0);
-        }
+        self.nav_forward.clear();
+        Self::push_nav(&mut self.nav_stack, self.screen);
         self.screen = screen;
+    }
+
+    fn push_nav(stack: &mut Vec<Screen>, screen: Screen) {
+        stack.push(screen);
+        if stack.len() > 24 {
+            stack.remove(0);
+        }
+    }
+
+    fn drop_finished_quiz(stack: &mut Vec<Screen>, quiz_open: bool) {
+        if !quiz_open {
+            stack.retain(|s| *s != Screen::Quiz);
+        }
     }
 
     fn go_back(&mut self) {
         self.save_drafts();
-        if self.quiz.is_none() {
-            // A finished quiz has nothing to go back to.
-            self.nav_stack.retain(|s| *s != Screen::Quiz);
-        }
+        Self::drop_finished_quiz(&mut self.nav_stack, self.quiz.is_some());
+        Self::drop_finished_quiz(&mut self.nav_forward, self.quiz.is_some());
         if let Some(prev) = self.nav_stack.pop() {
             self.clear_passing_notice();
+            Self::push_nav(&mut self.nav_forward, self.screen);
             self.screen = prev;
+        }
+    }
+
+    fn go_forward(&mut self) {
+        self.save_drafts();
+        Self::drop_finished_quiz(&mut self.nav_forward, self.quiz.is_some());
+        if let Some(next) = self.nav_forward.pop() {
+            self.clear_passing_notice();
+            Self::push_nav(&mut self.nav_stack, self.screen);
+            self.screen = next;
         }
     }
 
@@ -686,6 +719,7 @@ impl CoachApp {
             // The learner went to PowerShell. Keep what they typed.
             self.save_drafts();
         }
+        self.handle_mouse_nav(ctx);
         self.handle_shortcuts(ctx);
         let p = theme::palette();
         egui::TopBottomPanel::top("top")
@@ -727,6 +761,7 @@ impl CoachApp {
                 Screen::Shortcuts => w::page(ui, "shortcuts", |ui| self.shortcuts_view(ui, p)),
             });
         self.jump_confirm(ctx, p);
+        self.admin_confirm(ctx, p);
     }
 
     fn show_back(&self) -> bool {
@@ -740,7 +775,10 @@ impl CoachApp {
             if self.show_back() {
                 ui.add_space(6.0);
                 if w::quiet_button(ui, p, self.back_label())
-                    .on_hover_text(format!("{} also goes back.", self.shortcuts.display(Action::Back)))
+                    .on_hover_text(format!(
+                        "{} or the mouse Back button also goes back.",
+                        self.shortcuts.display(Action::Back)
+                    ))
                     .clicked()
                 {
                     self.go_back();
@@ -786,6 +824,23 @@ impl CoachApp {
             }
             if ui.button("Keyboard shortcuts").clicked() {
                 self.go_to(Screen::Shortcuts);
+                ui.close_menu();
+            }
+            ui.separator();
+            let admin_label = if self.admin_mode {
+                "Turn admin mode off"
+            } else {
+                "Admin: edit course text"
+            };
+            if ui.button(admin_label).clicked() {
+                if self.admin_mode {
+                    self.admin_mode = false;
+                    self.lesson_edit = None;
+                    self.glossary_alias_drafts.clear();
+                    self.say(Tone::Info, "Admin mode is off. Lesson text is read-only again.");
+                } else {
+                    self.admin_ask = true;
+                }
                 ui.close_menu();
             }
         });
@@ -932,6 +987,11 @@ impl CoachApp {
             format!("Step {} of {}  \u{00B7}  {}", step_i + 1, lesson.steps.len(), step.kind.label()),
         ));
 
+        if self.admin_mode {
+            self.admin_banner(ui, p);
+            self.admin_lesson_editor(ui, p, &lesson, step_i);
+        }
+
         w::section(ui, &step.title);
         w::prose(ui, &step_body(step, pass));
         if !step.explain.is_empty() {
@@ -963,6 +1023,12 @@ impl CoachApp {
             ui.add_space(8.0);
             w::message(ui, p, Tone::Warn, "", |ui| {
                 ui.label("You run the delete. Azure Coach will not delete resources for you.");
+            });
+        }
+        if step.intentional_fail {
+            ui.add_space(8.0);
+            w::message(ui, p, Tone::Warn, "Intentional failure", |ui| {
+                ui.label("This command is supposed to fail or be denied. The error is the lesson. Do not repair it on this step.");
             });
         }
 
@@ -1004,6 +1070,7 @@ impl CoachApp {
                 ui.label(w::small(p, &step.hint));
             }
             w::command_block(ui, p, command_label(&step.command), &step.command);
+            self.command_help(ui, p, step);
             return;
         }
         ui.label(w::small(p, "Try it from the mission first. The hint is there if you stall."));
@@ -1014,6 +1081,19 @@ impl CoachApp {
             }
             self.progress.hints_used = self.progress.hints_used.saturating_add(1);
             self.persist();
+        }
+    }
+
+    fn command_help(&self, ui: &mut Ui, p: Palette, step: &Step) {
+        if step.help.is_empty() {
+            return;
+        }
+        w::part(ui, "What each line does");
+        for item in &step.help {
+            ui.add_space(6.0);
+            ui.label(RichText::new(item.cmd.trim()).monospace());
+            ui.label(w::small(p, format!("What: {}", item.what)));
+            ui.label(format!("Why: {}", item.why));
         }
     }
 
@@ -1133,17 +1213,21 @@ impl CoachApp {
             step.command,
             step.hint
         );
-        let words = glossary::terms_in(&text);
+        let words: Vec<(String, String)> = glossary::terms_in(&self.glossary, &text)
+            .into_iter()
+            .take(10)
+            .map(|term| (term.name.clone(), term.hover()))
+            .collect();
         if !words.is_empty() {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 ui.label(w::small(p, "Words on this step:"));
-                for term in words.into_iter().take(6) {
+                for (name, hover) in words {
                     let link = ui
-                        .link(RichText::new(term.name).size(theme::SMALL))
-                        .on_hover_text(term.meaning);
+                        .link(RichText::new(&name).size(theme::SMALL))
+                        .on_hover_text(hover);
                     if link.clicked() {
-                        self.glossary_query = term.name.to_string();
+                        self.glossary_query = name;
                         self.go_to(Screen::Glossary);
                     }
                 }
@@ -1572,31 +1656,43 @@ impl CoachApp {
 
     fn glossary_view(&mut self, ui: &mut Ui, p: Palette) {
         w::title(ui, "Glossary");
-        w::subtitle(ui, p, "Short meanings for the words the labs keep using.");
+        w::subtitle(
+            ui,
+            p,
+            "Full names and plain meanings for the short words the labs keep using.",
+        );
+        if self.admin_mode {
+            self.admin_banner(ui, p);
+            self.admin_glossary_editor(ui, p);
+            ui.add_space(12.0);
+        }
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.glossary_query)
                     .desired_width(300.0)
                     .margin(Margin::symmetric(10, 6))
-                    .hint_text("Search: VNet, NSG, identity"),
+                    .hint_text("Search: VNet, NSG, network security group"),
             );
             if !self.glossary_query.is_empty() && w::quiet_button(ui, p, "Show all").clicked() {
                 self.glossary_query.clear();
             }
         });
         ui.add_space(10.0);
-        let terms = glossary::search(&self.glossary_query);
+        let terms = glossary::search(&self.glossary, &self.glossary_query);
         if terms.is_empty() {
             ui.label("No matching words.");
         }
         for term in terms {
             w::entry_header(ui, |ui| {
-                ui.label(w::heavy(term.name, theme::BODY));
+                ui.label(w::heavy(&term.name, theme::BODY));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(w::small(p, format!("First used in {}", term.first_lesson)));
                 });
             });
-            ui.label(term.meaning);
+            if !term.full_form.is_empty() && !term.full_form.eq_ignore_ascii_case(&term.name) {
+                ui.label(w::small(p, &term.full_form));
+            }
+            ui.label(&term.meaning);
             ui.separator();
         }
     }
@@ -1649,6 +1745,33 @@ impl CoachApp {
         };
         if let Err(e) = shortcuts::save_to(path, &self.shortcuts) {
             self.say(Tone::Warn, format!("Could not save shortcuts: {e}"));
+        }
+    }
+
+    fn handle_mouse_nav(&mut self, ctx: &egui::Context) {
+        let (back, forward) = ctx.input(|i| {
+            let mut back = false;
+            let mut forward = false;
+            for event in &i.events {
+                if let egui::Event::PointerButton {
+                    button,
+                    pressed: true,
+                    ..
+                } = event
+                {
+                    match button {
+                        egui::PointerButton::Extra1 => back = true,
+                        egui::PointerButton::Extra2 => forward = true,
+                        _ => {}
+                    }
+                }
+            }
+            (back, forward)
+        });
+        if back {
+            self.run_shortcut(Action::Back, ctx);
+        } else if forward {
+            self.run_shortcut(Action::Forward, ctx);
         }
     }
 
@@ -1712,6 +1835,13 @@ impl CoachApp {
                     return false;
                 }
                 self.go_back();
+                true
+            }
+            Action::Forward => {
+                if self.nav_forward.is_empty() {
+                    return false;
+                }
+                self.go_forward();
                 true
             }
             Action::Learn => {
@@ -1894,6 +2024,220 @@ impl CoachApp {
             true
         } else {
             false
+        }
+    }
+
+    fn admin_banner(&self, ui: &mut Ui, p: Palette) {
+        ui.add_space(6.0);
+        w::message(ui, p, Tone::Warn, "Admin mode", |ui| {
+            ui.label("Edits write the lesson and glossary files. Learning mode stays read-only.");
+        });
+        ui.add_space(8.0);
+    }
+
+    fn reload_course_files(&mut self) {
+        match content::load_course() {
+            Ok(course) => {
+                self.course = Some(Arc::new(course));
+                self.load_error = None;
+            }
+            Err(e) => self.load_error = Some(e),
+        }
+        match content::load_glossary() {
+            Ok(terms) => {
+                self.glossary = terms;
+                self.glossary_alias_drafts = self
+                    .glossary
+                    .iter()
+                    .map(|term| term.aliases.join(", "))
+                    .collect();
+            }
+            Err(e) => self.say(Tone::Bad, e),
+        }
+    }
+
+    fn admin_lesson_editor(&mut self, ui: &mut Ui, p: Palette, lesson: &Lesson, step_i: usize) {
+        if self.lesson_edit.as_ref().map(|l| l.id.as_str()) != Some(lesson.id.as_str()) {
+            self.lesson_edit = Some(lesson.clone());
+        }
+        let Some(edit) = self.lesson_edit.as_mut() else {
+            return;
+        };
+        if step_i >= edit.steps.len() {
+            return;
+        }
+        fold(ui, ("admin-lesson", lesson.id.as_str(), step_i), "Edit this step", |ui| {
+            ui.label(w::small(p, "Lesson title"));
+            ui.add(text_box(&mut edit.title, 1));
+            let step = &mut edit.steps[step_i];
+            ui.label(w::small(p, "Step title"));
+            ui.add(text_box(&mut step.title, 1));
+            ui.label(w::small(p, "Body"));
+            ui.add(text_box(&mut step.body, 6));
+            ui.label(w::small(p, "Pass 2 body"));
+            ui.add(text_box(&mut step.pass2_body, 4));
+            ui.label(w::small(p, "Pass 3 body"));
+            ui.add(text_box(&mut step.pass3_body, 3));
+            ui.label(w::small(p, "Command"));
+            ui.add(text_box(&mut step.command, 5).font(egui::TextStyle::Monospace));
+            ui.checkbox(
+                &mut step.intentional_fail,
+                "This command is supposed to fail",
+            );
+            ui.label(w::small(p, "Hint"));
+            ui.add(text_box(&mut step.hint, 2));
+            ui.label(w::small(p, "Fail hint"));
+            ui.add(text_box(&mut step.fail_hint, 2));
+            ui.label(w::small(p, "Question"));
+            ui.add(text_box(&mut step.question, 3));
+            ui.label(w::small(p, "Explain"));
+            ui.add(text_box(&mut step.explain, 3));
+            ui.label(w::small(p, "Depth"));
+            ui.add(text_box(&mut step.depth, 3));
+            ui.label(w::small(p, "Stack"));
+            ui.add(text_box(&mut step.stack, 2));
+            ui.label(w::small(p, "Look for (one item per line)"));
+            let mut look = step.look_for.join("\n");
+            if ui.add(text_box(&mut look, 3)).changed() {
+                step.look_for = look
+                    .lines()
+                    .map(|line| line.trim().to_string())
+                    .filter(|line| !line.is_empty())
+                    .collect();
+            }
+            for (i, help) in step.help.iter_mut().enumerate() {
+                ui.add_space(6.0);
+                ui.label(w::small(p, format!("Help line {}", i + 1)));
+                ui.add(text_box(&mut help.cmd, 2).font(egui::TextStyle::Monospace));
+                ui.add(text_box(&mut help.what, 2));
+                ui.add(text_box(&mut help.why, 2));
+            }
+        });
+        ui.horizontal(|ui| {
+            if w::primary_button(ui, p, true, "Save lesson files").clicked() {
+                if let Some(edited) = self.lesson_edit.clone() {
+                    match content::save_lesson(&edited) {
+                        Ok(()) => {
+                            self.reload_course_files();
+                            self.say(Tone::Good, format!("Saved lesson {}.", edited.id));
+                        }
+                        Err(e) => self.say(Tone::Bad, e),
+                    }
+                }
+            }
+            if ui.button("Discard lesson edits").clicked() {
+                self.lesson_edit = Some(lesson.clone());
+            }
+        });
+        ui.add_space(8.0);
+    }
+
+    fn apply_glossary_alias_drafts(&mut self) {
+        for (term, draft) in self.glossary.iter_mut().zip(self.glossary_alias_drafts.iter()) {
+            term.aliases = draft
+                .split(',')
+                .map(|alias| alias.trim().to_string())
+                .filter(|alias| !alias.is_empty())
+                .collect();
+        }
+    }
+
+    fn admin_glossary_editor(&mut self, ui: &mut Ui, p: Palette) {
+        if self.glossary_alias_drafts.len() != self.glossary.len() {
+            self.glossary_alias_drafts = self
+                .glossary
+                .iter()
+                .map(|term| term.aliases.join(", "))
+                .collect();
+        }
+        fold(ui, "admin-glossary", "Edit glossary", |ui| {
+            let mut remove = None;
+            for i in 0..self.glossary.len() {
+                ui.add_space(6.0);
+                ui.label(w::small(p, format!("Term {}", i + 1)));
+                ui.horizontal(|ui| {
+                    ui.label("Short name");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.glossary[i].name).desired_width(140.0),
+                    );
+                    ui.label("Full form");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.glossary[i].full_form)
+                            .desired_width(260.0),
+                    );
+                });
+                ui.label("Aliases, comma separated");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.glossary_alias_drafts[i])
+                        .desired_width(f32::INFINITY),
+                );
+                ui.label("Meaning");
+                ui.add(text_box(&mut self.glossary[i].meaning, 3));
+                ui.horizontal(|ui| {
+                    ui.label("First lesson");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.glossary[i].first_lesson)
+                            .desired_width(60.0),
+                    );
+                    if ui.button("Remove").clicked() {
+                        remove = Some(i);
+                    }
+                });
+                ui.separator();
+            }
+            if let Some(i) = remove {
+                self.glossary.remove(i);
+                if i < self.glossary_alias_drafts.len() {
+                    self.glossary_alias_drafts.remove(i);
+                }
+            }
+            if ui.button("Add term").clicked() {
+                self.glossary.push(Term {
+                    name: String::new(),
+                    full_form: String::new(),
+                    aliases: Vec::new(),
+                    meaning: String::new(),
+                    first_lesson: String::new(),
+                });
+                self.glossary_alias_drafts.push(String::new());
+            }
+        });
+        if w::primary_button(ui, p, true, "Save glossary file").clicked() {
+            self.apply_glossary_alias_drafts();
+            match content::save_glossary(&self.glossary) {
+                Ok(()) => {
+                    self.reload_course_files();
+                    self.say(Tone::Good, "Saved glossary.toml.");
+                }
+                Err(e) => self.say(Tone::Bad, e),
+            }
+        }
+        ui.add_space(8.0);
+    }
+
+    fn admin_confirm(&mut self, ctx: &egui::Context, p: Palette) {
+        if !self.admin_ask {
+            return;
+        }
+        let mut start = false;
+        let mut cancel = false;
+        let frame = Frame::popup(&ctx.style()).inner_margin(Margin::same(22));
+        let modal = egui::Modal::new(egui::Id::new("admin")).frame(frame).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.label(w::heavy("Turn on admin mode?", theme::SECTION));
+            ui.label("You can edit glossary entries, lesson explanations, and commands. Save writes the course files. Leave this off while you study.");
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                start = w::primary_button(ui, p, true, "Turn on admin mode").clicked();
+                cancel = ui.button("Cancel").clicked();
+            });
+        });
+        if start {
+            self.admin_mode = true;
+            self.admin_ask = false;
+            self.say(Tone::Info, "Admin mode is on. Open a lesson or the glossary to edit.");
+        } else if cancel || modal.should_close() {
+            self.admin_ask = false;
         }
     }
 
@@ -2356,6 +2700,10 @@ mod tests {
         app.go_back();
         assert_eq!(app.screen, Screen::Lesson);
         assert!(!app.show_back());
+        app.go_forward();
+        assert_eq!(app.screen, Screen::Glossary);
+        app.go_back();
+        assert_eq!(app.screen, Screen::Lesson);
     }
 
     /// Draws every screen at the default and the smallest window size into target/snapshots.

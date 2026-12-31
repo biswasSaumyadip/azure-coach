@@ -9,45 +9,88 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create a short-lived account, read its SKU, then compare LRS, ZRS, and GRS"
-body = "Every storage lab in this course uses Standard_LRS. That SKU is a durability choice. Create one cheap account, inspect sku.name, then delete the group the same day."
-pass2_body = "Create a short-lived account, read sku.name, and explain LRS vs ZRS vs GRS. Fill the flags yourself. Open Hint only if you stall."
+body = "Create a short-lived Standard_LRS account, read sku.name, try a fake SKU, then delete the group. Success: sku.name is Standard_LRS, the fake SKU fails, and you can say what LRS does not promise."
+pass2_body = "Create a short-lived storage account, read its redundancy SKU, try an invalid SKU, then delete the group. Success: you can explain LRS, ZRS, and GRS."
 pass3_body = "Create a tagged storage account, prove its redundancy SKU, explain LRS ZRS GRS, then delete the group."
 
 [[steps]]
 kind = "lab"
 title = "Create the group and a Standard_LRS account"
+body = "Create a throwaway group and a Standard_LRS storage account, then read name, sku, kind, and location. LRS keeps copies in one datacenter. This course uses it to save credit."
+pass2_body = "Create rg-p0-redundancy and a Standard_LRS storage account, then read the live SKU. Success: the account shows Standard_LRS in centralindia."
 command = "$LOCATION = \"centralindia\"\n$RG = \"rg-p0-redundancy\"\n$ST = \"stlazarolrs$(Get-Random -Maximum 99999)\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=0\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --kind StorageV2 --allow-blob-public-access false --min-tls-version TLS1_2 --tags owner=lazaro phase=0\naz storage account show -n $ST -g $RG --query \"{name:name, sku:sku.name, kind:kind, location:location}\" -o json"
 hint = "Create rg-p0-redundancy, create Standard_LRS storage, show sku.name"
 check = "storage_in_group:rg-p0-redundancy"
 fail_hint = "Keep the name lowercase letters and numbers. Keep $LOCATION in the student list."
 look_for = ["Standard_LRS", "centralindia"]
 
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\"; $RG = \"rg-p0-redundancy\"; $ST = \"stlazarolrs$(Get-Random -Maximum 99999)\""
+what = "Sets the region, group name, and a unique storage account name."
+why = "This lesson uses its own group so teardown cannot delete other Phase 0 leftovers by accident."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=0"
+what = "Creates the throwaway resource group."
+why = "The storage account must live in a group. Deleting the group later removes the account."
+
+[[steps.help]]
+cmd = "az storage account create ... --sku Standard_LRS --kind StorageV2 --allow-blob-public-access false --min-tls-version TLS1_2"
+what = "Creates a StorageV2 account with LRS, public blob access off, and TLS 1.2 minimum."
+why = "SKU is the redundancy choice. The other flags are the safe defaults later blob labs also use."
+
+[[steps.help]]
+cmd = "az storage account show -n $ST -g $RG --query \"{name:name, sku:sku.name, kind:kind, location:location}\" -o json"
+what = "Reads the live account and prints name, SKU, kind, and location."
+why = "You confirm Azure stored Standard_LRS, not only that create returned success."
+
 [[steps]]
 kind = "look"
 title = "Read sku.name, not just the account name"
+body = "Read the sku object. name is the redundancy SKU. tier is Standard or Premium. The account name is not the redundancy setting."
+pass2_body = "Show the storage account SKU object. Success: you can point at the redundancy name and the tier."
 command = "az storage account show -n $ST -g $RG --query sku -o json"
 hint = "az storage account show --query sku"
 check = "storage_in_group:rg-p0-redundancy"
 look_for = ["name", "tier"]
 
+[[steps.help]]
+cmd = "az storage account show -n $ST -g $RG --query sku -o json"
+what = "Prints only the sku object of the storage account."
+why = "sku.name is LRS, ZRS, GRS, or another official redundancy SKU. That is the durability setting."
+
 [[steps]]
 kind = "break"
 title = "A made-up redundancy SKU must fail"
+body = "Try to create an account with --sku Standard_XYZ. Azure should reject it. Only official redundancy SKUs are valid."
+pass2_body = "Try to create storage with a made-up redundancy SKU. Success: the create fails."
 command = "az storage account create -n \"stlazarobadsku$(Get-Random -Maximum 99999)\" -g $RG -l $LOCATION --sku Standard_XYZ"
 hint = "az storage account create with --sku Standard_XYZ"
 check = "self"
 fail_hint = "The create should fail. Standard_XYZ is not a storage redundancy SKU."
-question = "What does the LRS in Standard_LRS promise, and what does it not promise?"
+intentional_fail = true
+question = "What does Standard_LRS promise about copies of your data, and which failures does LRS not survive?"
 look_for = ["SKU or sku error"]
+
+[[steps.help]]
+cmd = "az storage account create -n \"stlazarobadsku$(Get-Random -Maximum 99999)\" -g $RG -l $LOCATION --sku Standard_XYZ"
+what = "Attempts a storage create with a SKU Azure does not offer."
+why = "The error shows that redundancy is a fixed set of SKUs: LRS, ZRS, GRS, and the RA- variants."
 
 [[steps]]
 kind = "teardown"
 title = "Delete rg-p0-redundancy"
-body = "You run the delete. The app will not delete Azure resources for you."
+body = "Delete the throwaway group the same day. You run the delete. Azure Coach will not delete resources for you."
+pass2_body = "Delete rg-p0-redundancy. Success: the group is gone."
 command = "az group delete -n rg-p0-redundancy --yes --no-wait"
 hint = "az group delete -n rg-p0-redundancy --yes --no-wait"
 check = "group_missing:rg-p0-redundancy"
 look_for = ["rg-p0-redundancy gone"]
+
+[[steps.help]]
+cmd = "az group delete -n rg-p0-redundancy --yes --no-wait"
+what = "Deletes the redundancy lab group and the storage account in it."
+why = "The account is only for this lesson. Leaving it running still costs a little credit."
 
 [[steps]]
 kind = "explain"

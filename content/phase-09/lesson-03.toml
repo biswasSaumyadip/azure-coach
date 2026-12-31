@@ -9,19 +9,53 @@ xp = 25
 [[steps]]
 kind = "mission"
 title = "Run Redis in Docker, cache one order lookup, rate-limit /api/orders/**"
-pass2_body = "Run Redis in Docker, cache one order lookup, rate-limit /api/orders/**. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Run Redis in Docker, cache one order lookup, rate-limit /api/orders/**. Write the commands from memory."
+body = """
+This optional lab runs Redis on your PC, not as an Azure Cache resource, so the student bill stays quiet.
+
+Start Redis 7 in Docker on port 6379. Add @Cacheable to one order lookup in order-service. Add a Redis-backed RequestRateLimiter on the api-gateway route /api/orders/**.
+
+Success: Redis answers on localhost:6379, a repeated order lookup can hit the cache, and the gateway route is rate-limited through Redis.
+"""
+pass2_body = "Run Redis 7 locally in Docker, cache one order lookup in order-service, and rate-limit /api/orders on api-gateway with Redis. Success: Redis is listening on port 6379 and both Spring features use that local instance."
+pass3_body = "Run local Redis, cache one order lookup, and rate-limit the orders gateway route."
 
 [[steps]]
 kind = "lab"
 title = "Local Redis"
-command = "docker run --rm -p 6379:6379 redis:7"
+body = """
+This command starts the official Redis 7 image, publishes container port 6379 to the same port on your PC, and removes the container when it stops.
+
+Leave the window open while you add @Cacheable and the gateway RequestRateLimiter. Spring connects to localhost:6379. Microsoft Learn documents Azure Managed Redis as the current managed Redis service, and Azure Cache for Redis as the earlier managed offering. This lesson stays local on purpose.
+"""
+pass2_body = "Start a local Redis 7 container that publishes port 6379. Success: Redis is listening on 6379."
+command = """
+docker run --rm -p 6379:6379 redis:7
+"""
 hint = "docker run redis:7 on 6379"
 check = "self"
 look_for = ["Redis on 6379"]
 
+[[steps.help]]
+cmd = "docker run --rm -p 6379:6379 redis:7"
+what = "Creates and starts a container from image redis:7, maps host port 6379 to container port 6379, and deletes the container when it exits."
+why = "Spring Cache and the gateway rate limiter need a Redis endpoint. Local Docker avoids an Azure Managed Redis bill for this optional lab. --rm keeps leftover containers from piling up."
+
 [[steps]]
 kind = "explain"
 title = "Keep Redis off the student bill"
-body = "The roadmap runs Redis locally. @Cacheable on an order lookup. Redis-backed RequestRateLimiter on the gateway route."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "The roadmap runs Redis locally. @Cacheable on an order lookup stores the result in Redis. Redis-backed RequestRateLimiter on the gateway route counts requests in Redis."
+depth = "A cache miss still hits MySQL. Rate limiting protects order-service when many clients call /api/orders. Stop the Redis container when the lab is done."
+stack = "api-gateway can reject excess /api/orders traffic before it reaches order-service."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages. This lab stays on local Redis. Azure Managed Redis is the current Microsoft managed Redis service if you later move the cache onto Azure."
+
+[[steps.links]]
+label = "What is Azure Managed Redis"
+url = "https://learn.microsoft.com/azure/redis/overview"
+
+[[steps.links]]
+label = "Azure Cache for Redis overview"
+url = "https://learn.microsoft.com/azure/azure-cache-for-redis/cache-overview"

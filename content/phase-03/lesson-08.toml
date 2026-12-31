@@ -7,20 +7,65 @@ optional = false
 xp = 40
 
 [[steps]]
+kind = "mission"
+title = "Delete rg-p3-data and confirm the vault name is still reserved"
+body = """
+Phase 3 is done when document-service used identity, you know the data-plane roles, and the lab group is gone.
+
+Azure objects: resource group rg-p3-data, and the soft-deleted Key Vault that remains after the group delete.
+
+Success: rg-p3-data is gone, and list-deleted still shows the vault name until you purge it or retention ends.
+"""
+pass2_body = "Delete rg-p3-data, then list soft-deleted Key Vaults. Success: the group is gone and you can see whether the vault name is still reserved."
+pass3_body = "Tear down the Phase 3 data group and inspect deleted vaults. Success: rg-p3-data is missing and you can explain why the vault name may still be taken."
+
+[[steps]]
 kind = "teardown"
 title = "Delete rg-p3-data"
+body = """
+Delete the Phase 3 group. --yes skips the prompt. --no-wait returns while Azure continues the delete. Then list deleted vaults.
+
+Deleting the group removes the storage account, the vault resource, and App Configuration together. Soft delete still keeps the vault name reserved. Purge only if you need to reuse the name: az keyvault purge -n <name>. You run the delete. Azure Coach will not delete resources for you.
+
+If $RG is empty, use rg-p3-data.
+"""
+pass2_body = "Delete rg-p3-data and list deleted Key Vaults. Success: the group is gone, and you can see the deleted vault if soft delete retained it."
 command = "az group delete -n $RG --yes --no-wait\naz keyvault list-deleted -o table"
 hint = "Delete the group, then list deleted vaults. Purge only if you need the name."
 check = "group_missing:rg-p3-data"
 look_for = ["rg-p3-data gone", "deleted vaults listed"]
 
+[[steps.help]]
+cmd = "az group delete -n $RG --yes --no-wait"
+what = "Deletes resource group rg-p3-data and the resources in it, without waiting for the delete to finish."
+why = "The group is the lifecycle for Phase 3 storage, vault, and App Configuration. Leaving them running spends credit."
+
+[[steps.help]]
+cmd = "az keyvault list-deleted -o table"
+what = "Lists Key Vaults that are soft-deleted in the subscription."
+why = "Group delete does not purge the vault. The deleted vault name stays reserved until purge or retention expiry."
+
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "Deleting the group removes storage, vault, and App Configuration together. Soft-deleted vault names can stick until you purge."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Deleting the group removes storage, vault, and App Configuration together. Soft-deleted vault names can stick until you purge. Blob data in the deleted account is gone with the account. Delete retention was protection while the account existed. It is not a substitute for keeping the resource group."
+depth = "Soft delete on Key Vault is independent of the resource group lifetime. That is why teardown lists deleted vaults after the group delete."
+stack = "A later pipeline that recreates the same vault name will fail until that deleted vault is purged or recovered."
 
 [[steps]]
 kind = "notes"
 title = "Phase 3 in your words"
-body = "Which data-plane role does each service need? Why does re-creating a deleted vault name fail?"
+body = "Which data-plane role does each service need? Why does re-creating a deleted vault name fail? How is blob delete retention different from LRS redundancy?"
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Key Vault soft-delete overview"
+url = "https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview"
+
+[[steps.links]]
+label = "az group delete"
+url = "https://learn.microsoft.com/cli/azure/group#az-group-delete"

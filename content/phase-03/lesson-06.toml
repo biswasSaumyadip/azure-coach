@@ -10,45 +10,109 @@ xp = 40
 kind = "mission"
 title = "Free App Configuration store, page size, Key Vault reference, feature flag"
 body = """
-App Configuration holds settings, not the password itself.
+App Configuration holds settings and feature flags, not the password itself.
+
+Azure objects: a Free App Configuration store in rg-p3-data, key /application/orders.page-size, a Key Vault reference for spring.datasource.password, and feature flag new-checkout. Label dev marks the environment.
+
 - orders.page-size = 20 is config
 - spring.datasource.password is a reference to the Key Vault secret
 - new-checkout is a feature flag
 
-One Free tier store is allowed per subscription. Keep --auth-mode login.
+One Free tier store is allowed per subscription. Data-plane commands use your Entra login.
+
+Success: the store exists, the page-size key is listed, and the password key is a Key Vault reference rather than a plaintext password.
 """
-pass2_body = "One Free tier store is allowed per subscription. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Free App Configuration store, page size, Key Vault reference, feature flag. Write the commands from memory."
+pass2_body = "Create the Free App Configuration store, grant yourself data owner, then store page size, a Key Vault reference, and a feature flag. Success: the store lists the config key and the Key Vault reference."
+pass3_body = "Create the Phase 3 App Configuration store and write the page-size setting, password reference, and feature flag. Success: the password stays in Key Vault."
 
 [[steps]]
 kind = "lab"
 title = "Create the store and grant Data Owner"
-body = "Same pattern as storage and Key Vault: create, save the ARM id, grant the data-plane role, wait."
+body = """
+Same pattern as storage and Key Vault: create the store, save the ARM id, grant the data-plane role, wait.
+
+App Configuration Data Owner can read and write keys and feature flags. Creating the store does not by itself grant data-plane access for Entra login.
+
+Keep $RG, $LOCATION, $ME, and $KV from earlier Phase 3 lessons. If Lesson 3.5 recover dropped the vault role, secret reads may need Key Vault Secrets Officer again. This lesson writes App Configuration, not the secret.
+"""
+pass2_body = "Create a uniquely named Free App Configuration store in rg-p3-data, save its ARM id, and grant yourself App Configuration Data Owner. Success: the store exists in rg-p3-data."
 command = "$AC = \"appcs-lazaro-p3-$(Get-Random -Maximum 99999)\"\naz appconfig create -n $AC -g $RG -l $LOCATION --sku Free\n$AC_ID = (az appconfig show -n $AC -g $RG --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"App Configuration Data Owner\" --scope $AC_ID"
 hint = "appconfig create Free, save $AC_ID, App Configuration Data Owner"
 check = "resource_type_in_group:rg-p3-data:Microsoft.AppConfiguration/configurationStores"
 look_for = ["Free SKU", "$AC name"]
 
+[[steps.help]]
+cmd = "$AC = \"appcs-lazaro-p3-$(Get-Random -Maximum 99999)\""
+what = "Builds an App Configuration store name with a random suffix and saves it in $AC."
+why = "Store names are DNS names under azconfig.io. A random suffix avoids a collision."
+
+[[steps.help]]
+cmd = "az appconfig create -n $AC -g $RG -l $LOCATION --sku Free"
+what = "Creates a Free SKU App Configuration store in the Phase 3 group and region."
+why = "Free is the student SKU. Only one Free store is allowed per subscription."
+
+[[steps.help]]
+cmd = "$AC_ID = (az appconfig show -n $AC -g $RG --query id -o tsv).Trim()"
+what = "Reads the store ARM id and saves the trimmed value in $AC_ID."
+why = "The data-plane role is scoped to this store."
+
+[[steps.help]]
+cmd = "az role assignment create --assignee $ME --role \"App Configuration Data Owner\" --scope $AC_ID"
+what = "Assigns App Configuration Data Owner to your user on this store."
+why = "Later kv set and feature set commands use Entra login. They need this data-plane role."
+
 [[steps]]
 kind = "lab"
 title = "Set page size, Key Vault reference, and feature flag"
-body = "The Key Vault reference uses https://$KV.vault.azure.net/secrets/db-password. The password stays in the vault."
+body = """
+Write three settings, then list keys.
+
+The Key Vault reference uses https://$KV.vault.azure.net/secrets/db-password. App Configuration stores that URI, not the password. The application later authenticates to both services. The two services do not fetch the secret for each other.
+
+Keep --auth-mode login. --yes skips the confirmation prompt. Label dev is the environment Spring will select.
+"""
+pass2_body = "Set orders.page-size, a Key Vault reference for the datasource password, and feature flag new-checkout, then list keys. Success: the list shows the page-size key and the Key Vault reference."
 command = "az appconfig kv set -n $AC --key \"/application/orders.page-size\" --value 20 --label dev --auth-mode login --yes\naz appconfig kv set-keyvault -n $AC --key \"/application/spring.datasource.password\" --label dev `\n  --secret-identifier \"https://$KV.vault.azure.net/secrets/db-password\" --auth-mode login --yes\naz appconfig feature set -n $AC --feature new-checkout --label dev --auth-mode login --yes\naz appconfig kv list -n $AC --auth-mode login -o table"
 hint = "kv set, set-keyvault, feature set, kv list --auth-mode login"
 check = "resource_type_in_group:rg-p3-data:Microsoft.AppConfiguration/configurationStores"
 look_for = ["Key Vault reference", "orders.page-size"]
 
+[[steps.help]]
+cmd = "az appconfig kv set -n $AC --key \"/application/orders.page-size\" --value 20 --label dev --auth-mode login --yes"
+what = "Writes key /application/orders.page-size with value 20 and label dev."
+why = "This is ordinary config. Spring can load it without putting the number only in YAML."
+
+[[steps.help]]
+cmd = "az appconfig kv set-keyvault -n $AC --key \"/application/spring.datasource.password\" --label dev --secret-identifier \"https://$KV.vault.azure.net/secrets/db-password\" --auth-mode login --yes"
+what = "Writes a Key Vault reference for spring.datasource.password that points at secret db-password."
+why = "The password stays in Key Vault. App Configuration only stores the secret URI."
+
+[[steps.help]]
+cmd = "az appconfig feature set -n $AC --feature new-checkout --label dev --auth-mode login --yes"
+what = "Creates feature flag new-checkout with label dev."
+why = "Feature flags live in App Configuration so a release can turn a path on without a new password or a rebuilt secret."
+
+[[steps.help]]
+cmd = "az appconfig kv list -n $AC --auth-mode login -o table"
+what = "Lists keys in the store as a table, using your Entra login."
+why = "You should see orders.page-size and the Key Vault reference. The password value itself should not appear as plaintext config."
+
 [[steps]]
 kind = "explain"
 title = "Config is not a secret store"
-body = "orders.page-size is config. The password stays in Key Vault. App Configuration only holds a reference."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "orders.page-size is config. The password stays in Key Vault. App Configuration only holds a reference URI. Your application authenticates to App Configuration and to Key Vault separately. Feature flags sit next to settings in the same store."
+depth = "Labels such as dev separate environments. Key filters such as /application/ let Spring load only the keys meant for the app."
 stack = "Spring reads label dev and resolves the Key Vault reference at startup."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "What is App Configuration"
 url = "https://learn.microsoft.com/azure/azure-app-configuration/overview"
+
+[[steps.links]]
+label = "Use Key Vault references in a Java Spring app"
+url = "https://learn.microsoft.com/azure/azure-app-configuration/use-key-vault-references-spring-boot"

@@ -9,44 +9,91 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Show the Policy assignment, then try a forbidden region on purpose"
-body = "Lesson 0.2 used Policy as a student-region trick. Policy is the governance tool: a rule assigned at a scope, with an effect such as deny or audit. Read the assignment, then try to create storage where the policy forbids it."
-pass2_body = "Show the Policy assignment, then try a forbidden region on purpose. Fill the flags yourself. Open Hint only if you stall."
+body = "Read the allowed-regions Policy assignment, then try to create storage in eastus. Success: you can see the assignment scope, and the eastus create is denied."
+pass2_body = "Show the student allowed-regions Policy assignment, then try to create storage in a forbidden region. Success: Policy denies the create."
 pass3_body = "List the allowed-regions Policy assignment, prove a forbidden region is denied, and name the assignment scope."
 
 [[steps]]
 kind = "lab"
 title = "List Policy assignments on this subscription"
+body = "List Policy assignments, then keep the assignment named Allowed resource deployment regions. Policy is a rule on a scope. RBAC is who can try. Policy is what is allowed."
+pass2_body = "List Policy assignments and find the allowed-regions assignment. Success: you can see its display name and scope."
 command = "az policy assignment list --query \"[].{name:displayName, scope:scope, effect:parameters}\" -o json\naz policy assignment list --query \"[?displayName=='Allowed resource deployment regions'].{name:displayName, id:id, scope:scope}\" -o json"
 hint = "az policy assignment list, then filter Allowed resource deployment regions"
 check = "policy_regions"
 look_for = ["Allowed resource deployment regions", "a subscription scope"]
 
+[[steps.help]]
+cmd = "az policy assignment list --query \"[].{name:displayName, scope:scope, effect:parameters}\" -o json"
+what = "Lists Policy assignments and prints display name, scope, and parameters."
+why = "You see that Policy is assigned objects, not a portal setting you have to guess."
+
+[[steps.help]]
+cmd = "az policy assignment list --query \"[?displayName=='Allowed resource deployment regions'].{name:displayName, id:id, scope:scope}\" -o json"
+what = "Keeps only the allowed-regions assignment and prints name, id, and scope."
+why = "Scope tells you where the deny applies. On this student account it is the subscription."
+
 [[steps]]
 kind = "look"
 title = "Read the allowed list from the assignment"
+body = "Print the allowed location values from that assignment. Those names are the only regions where this subscription may create resources such as storage."
+pass2_body = "Print the allowed resource regions from the Policy assignment. Success: centralindia is in the list."
 command = "az policy assignment list --query \"[?displayName=='Allowed resource deployment regions'].parameters.listOfAllowedLocations.value\" -o tsv"
 hint = "Read listOfAllowedLocations from the assignment"
 check = "policy_regions"
 look_for = ["centralindia"]
 
+[[steps.help]]
+cmd = "az policy assignment list --query \"[?displayName=='Allowed resource deployment regions'].parameters.listOfAllowedLocations.value\" -o tsv"
+what = "Reads the listOfAllowedLocations parameter from the assignment."
+why = "That list is the source of truth for -l on resource creates. list-locations is not."
+
 [[steps]]
 kind = "break"
 title = "eastus storage must be denied"
-body = "Create a throwaway group only if you need a group. Then try to create storage in eastus. Student Policy should deny the resource. Do not pick a region from az account list-locations just because the group can live there."
+body = "Create a throwaway group in centralindia if needed, then try to create storage in eastus. Student Policy should deny the resource. eastus can appear in list-locations and still be forbidden here."
+pass2_body = "Try to create storage in eastus on this student subscription. Success: Policy denies the create."
 command = "$LOCATION = \"centralindia\"\naz group create -n rg-p0-policy -l $LOCATION --tags owner=lazaro phase=0\naz storage account create -n \"stlazaropolicy$(Get-Random -Maximum 99999)\" -g rg-p0-policy -l eastus --sku Standard_LRS"
 hint = "Create rg-p0-policy in centralindia, then az storage account create -l eastus"
 check = "self"
 fail_hint = "The storage create should fail with RequestDisallowedByPolicy or a location policy error. If it succeeded, delete that account at once."
-question = "Why did -l eastus fail when az account list-locations includes eastus?"
+intentional_fail = true
+question = "Why did storage create in eastus fail even though az account list-locations includes eastus?"
 look_for = ["RequestDisallowedByPolicy or a policy location error"]
+
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\""
+what = "Sets the allowed lab region for the throwaway group."
+why = "The group itself is allowed in centralindia. The next create uses a forbidden resource region on purpose."
+
+[[steps.help]]
+cmd = "az group create -n rg-p0-policy -l $LOCATION --tags owner=lazaro phase=0"
+what = "Creates a throwaway group for the Policy test."
+why = "Storage create needs a group. The group region and the resource region are separate checks."
+
+[[steps.help]]
+cmd = "az storage account create -n \"stlazaropolicy$(Get-Random -Maximum 99999)\" -g rg-p0-policy -l eastus --sku Standard_LRS"
+what = "Tries to create a storage account in eastus."
+why = "The deny error is Policy working. Contributor rights do not override a Deny assignment."
 
 [[steps]]
 kind = "teardown"
 title = "Delete rg-p0-policy"
+body = """
+This step deletes the throwaway Policy group. You run the delete. Azure Coach will not delete resources for you.
+
+--yes skips the confirmation prompt. --no-wait starts the delete and returns. The group can take a minute to disappear. Success: rg-p0-policy is gone.
+"""
+pass2_body = "Delete rg-p0-policy. Success: the group is gone."
 command = "az group delete -n rg-p0-policy --yes --no-wait"
 hint = "az group delete -n rg-p0-policy --yes --no-wait"
 check = "group_missing:rg-p0-policy"
 look_for = ["rg-p0-policy gone"]
+
+[[steps.help]]
+cmd = "az group delete -n rg-p0-policy --yes --no-wait"
+what = "Deletes the Policy lab group."
+why = "The group was only a container for the denied create. Do not leave it behind."
 
 [[steps]]
 kind = "explain"
@@ -67,3 +114,7 @@ title = "Read after the check"
 [[steps.links]]
 label = "What is Azure Policy"
 url = "https://learn.microsoft.com/azure/governance/policy/overview"
+
+[[steps.links]]
+label = "az policy assignment list"
+url = "https://learn.microsoft.com/cli/azure/policy/assignment#az-policy-assignment-list"

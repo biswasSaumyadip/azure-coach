@@ -9,28 +9,58 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Get into the student account"
-body = "Open PowerShell. Log in. Find tenant, subscription, and user in the live JSON. Do not start by reading a long page."
-pass2_body = "Open PowerShell. Log in. Find tenant, subscription, and user in the live JSON. Do not start by reading a long page. Fill the flags yourself. Open Hint only if you stall."
+body = "Open PowerShell. Log in with Azure CLI. Then read tenant, subscription, and user from the live account output. Success is: you are signed in as the student account, and you can point at those three values."
+pass2_body = "Sign in with Azure CLI as the student account. Then show the current subscription and find tenant, subscription, and user in the output. Do not start from a long article."
 pass3_body = "Log in with Azure CLI and identify tenant, subscription, and user from the live output."
 
 [[steps]]
 kind = "lab"
 title = "Log in and print the account"
-body = "Azure opens a browser. Pick the student account. Then look at the JSON."
+body = """
+This step signs Azure CLI in and then asks Azure who that login is.
+
+You are not opening the Azure portal as the lab. `az login` stores tokens on this PC. `az account show` uses those tokens to print the subscription Azure CLI will use for later commands.
+"""
+pass2_body = "Sign in with Azure CLI, then print the current account as JSON. Success: the JSON shows your student user, tenant, and subscription."
 command = "az login\naz account show -o json"
 hint = "az login, then az account show -o json"
 check = "logged_in"
 fail_hint = "Install Azure CLI if az is missing. Pick the Azure for Students account in the browser."
 look_for = ["user.name", "tenantId", "id", "name"]
 
+[[steps.help]]
+cmd = "az login"
+what = "Starts interactive Azure CLI login. A browser opens. After you pick the student account, CLI stores access tokens on this PC."
+why = "Later az commands send those tokens to Azure Resource Manager. Without login, every later lab fails as unauthenticated."
+
+[[steps.help]]
+cmd = "az account show -o json"
+what = "Prints the subscription Azure CLI is currently using, as JSON. Look for name, id, tenantId, and user.name."
+why = "This is the live identity for the rest of the course. The portal uses the same tenant and subscription with clicks instead of CLI."
+
 [[steps]]
 kind = "lab"
 title = "Print it as a table, then query names"
-body = "Same account, two more views. --query is how you stop drowning in JSON."
+body = """
+Same signed-in account, two more views.
+
+`-o table` is for reading. `--query` is a JMESPath filter that keeps only the fields you name. You use `--query` so later labs can save one value, such as a resource id, without copying a whole JSON document.
+"""
+pass2_body = "Show the same account as a table, then print only subscription name, tenant id, and user name. Success: those three labels are visible without the rest of the JSON."
 command = "az account show -o table\naz account show --query \"{subscription:name, tenant:tenantId, user:user.name}\" -o table"
 hint = "az account show -o table, then the --query form from the roadmap"
 check = "logged_in"
 look_for = ["subscription", "tenant", "user"]
+
+[[steps.help]]
+cmd = "az account show -o table"
+what = "Prints the current subscription as a table instead of JSON."
+why = "A table is easier to scan. The values are the same account as the JSON step."
+
+[[steps.help]]
+cmd = "az account show --query \"{subscription:name, tenant:tenantId, user:user.name}\" -o table"
+what = "Runs the same show command, then keeps only three fields and renames them subscription, tenant, and user."
+why = "`--query` is how this course pulls one fact out of Azure output. You will reuse it to save ids into PowerShell variables."
 
 [[steps]]
 kind = "explain"
@@ -57,3 +87,7 @@ url = "https://learn.microsoft.com/cli/azure/get-started-with-azure-cli"
 [[steps.links]]
 label = "Query CLI output with JMESPath"
 url = "https://learn.microsoft.com/cli/azure/query-azure-cli"
+
+[[steps.links]]
+label = "az account show"
+url = "https://learn.microsoft.com/cli/azure/account#az-account-show"

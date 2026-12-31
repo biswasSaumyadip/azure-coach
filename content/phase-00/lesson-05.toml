@@ -9,36 +9,72 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Make delete fail, then tear the lab down"
-body = "Put a CanNotDelete lock on the group, try to delete the group, read the failure, remove the lock, then delete the group yourself."
-pass2_body = "Put a CanNotDelete lock on the group, try to delete the group, read the failure, remove the lock, then delete the group yourself. Fill the flags yourself. Open Hint only if you stall."
+body = "Put a CanNotDelete lock on rg-p0-basics, try to delete the group, read the failure, remove the lock, then delete the group. Success: delete fails while the lock exists, and the group is gone after you remove the lock."
+pass2_body = "Lock the Phase 0 group so it cannot be deleted, prove delete fails, remove the lock, then delete the group. Success: the lock error appears, then the group is gone."
 pass3_body = "Lock rg-p0-basics, prove delete fails, remove the lock, delete the group."
 
 [[steps]]
 kind = "lab"
 title = "Create the lock"
+body = "A CanNotDelete lock lets you read and change resources, and blocks delete. Create the lock on the group, then list locks so you can see no-delete."
+pass2_body = "Put a CanNotDelete lock on rg-p0-basics and list the locks. Success: no-delete is present on the group."
 command = "az lock create -n no-delete -g $RG --lock-type CanNotDelete\naz lock list -g $RG -o table"
 hint = "az lock create --lock-type CanNotDelete, then az lock list"
 check = "lock_exists:rg-p0-basics:no-delete"
 look_for = ["no-delete", "CanNotDelete"]
 
+[[steps.help]]
+cmd = "az lock create -n no-delete -g $RG --lock-type CanNotDelete"
+what = "Creates a lock named no-delete on the resource group. CanNotDelete blocks delete and still allows reads and updates."
+why = "The next step tries a delete on purpose. Without the lock, that delete would succeed and end the lesson early."
+
+[[steps.help]]
+cmd = "az lock list -g $RG -o table"
+what = "Lists locks on the group."
+why = "You confirm Azure stored CanNotDelete before you try the delete."
+
 [[steps]]
 kind = "break"
 title = "Delete must fail"
+body = "Ask Azure to delete the locked group. The delete should fail. The group and the storage account should still exist. Read the lock error."
+pass2_body = "Try to delete the locked Phase 0 group. Success: Azure refuses, and rg-p0-basics still exists."
 command = "az group delete -n $RG --yes"
 hint = "az group delete -n $RG --yes"
 check = "group_exists:rg-p0-basics"
 fail_hint = "If the group disappeared, the lock was not in place. Recreate the group only if you still need this lesson."
-question = "What did the lock stop, and what did it not stop?"
+intentional_fail = true
+question = "What did the CanNotDelete lock stop on this group, and what could you still do while the lock was in place?"
 look_for = ["ScopeLocked or a lock error", "rg-p0-basics still exists"]
+
+[[steps.help]]
+cmd = "az group delete -n $RG --yes"
+what = "Asks Azure to delete the resource group. --yes skips the confirmation prompt."
+why = "The lock should make this fail. The error is the lesson: a lock is a delete guardrail, not a suggestion."
 
 [[steps]]
 kind = "teardown"
 title = "Remove the lock and delete the group"
-body = "You run these commands. The app will not delete Azure resources for you."
+body = "Remove the lock first, then delete the group. You run these commands. Azure Coach will not delete resources for you. --no-wait lets PowerShell return while Azure finishes the delete."
+pass2_body = "Remove the Phase 0 lock, delete rg-p0-basics, and confirm the group is gone. Success: the group no longer appears in the subscription."
 command = "az lock delete -n no-delete -g $RG\naz group delete -n $RG --yes --no-wait\naz group list --query \"[?name=='rg-p0-basics'].name\" -o tsv"
 hint = "az lock delete, then az group delete --yes --no-wait"
 check = "group_missing:rg-p0-basics"
 look_for = ["rg-p0-basics gone from the list"]
+
+[[steps.help]]
+cmd = "az lock delete -n no-delete -g $RG"
+what = "Deletes the CanNotDelete lock."
+why = "Azure will not delete a locked group. The lock must go first."
+
+[[steps.help]]
+cmd = "az group delete -n $RG --yes --no-wait"
+what = "Deletes the resource group and every resource in it. --no-wait returns before Azure finishes."
+why = "Deleting the group removes the storage account too. That is the lifecycle of a lab group."
+
+[[steps.help]]
+cmd = "az group list --query \"[?name=='rg-p0-basics'].name\" -o tsv"
+what = "Lists groups and prints the name only if rg-p0-basics still exists."
+why = "Empty output means the group is gone. If --no-wait is still running, wait and list again."
 
 [[steps]]
 kind = "explain"

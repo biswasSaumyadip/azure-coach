@@ -10,7 +10,7 @@ xp = 40
 kind = "mission"
 title = "Create aks-learn with free tier, OIDC, Workload Identity, Key Vault CSI, attach ACR"
 body = """
-AKS is managed Kubernetes. This cluster will later run api-gateway, order-service, and document-service.
+AKS is managed Kubernetes. Cluster aks-learn in rg-p6-aks will later run api-gateway, order-service, and document-service.
 
 Before create, two student-account traps:
 - Quota: the region may not have enough vCPUs left
@@ -18,28 +18,86 @@ Before create, two student-account traps:
 
 $ACR must still be the registry name from Phase 5. If this is a new PowerShell window, set $ACR again before create.
 
-Stop the cluster at the end of every session. Lesson 6.2 shows how.
+Success: aks-learn exists, one node is Ready, and you can name the MC_ node resource group. Stop the cluster at the end of every session. Lesson 6.2 shows how.
 """
-pass2_body = "$ACR must still be the registry from Phase 5. Do not assume Standard_B2s is unblocked. Run the SKU helper, then pick a 2-vCPU x64 size. Stop the cluster at the end of every session. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create aks-learn with free tier, OIDC, Workload Identity, Key Vault CSI, attach ACR. Write the commands from memory."
+pass2_body = "Create resource group rg-p6-aks, confirm remaining regional vCPU quota, pick an available 2-vCPU x64 node size, then create AKS cluster aks-learn attached to the Phase 5 registry. Success: the cluster exists, kubectl lists a Ready node, and you can point at the managed MC_ group. Stop the cluster at the end of the session."
+pass3_body = "Create aks-learn in rg-p6-aks with an available 2-vCPU node size, connect kubectl, and identify the node resource group."
 
 [[steps]]
 kind = "lab"
 title = "Create the group and check quota"
-body = "The usage table is a read. Look at Total Regional vCPUs and the BS / DSv families. If remaining quota is under 2, create will fail."
-command = "$RG = \"rg-p6-aks\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=6\naz vm list-usage -l $LOCATION -o table | Select-String -Pattern \"Total Regional|BS Family|DSv\""
+body = """
+This step creates the AKS resource group, then reads compute usage for the region.
+
+The usage table is a read. Look at Total Regional vCPUs and the BS / DSv families. If remaining quota is under 2, cluster create will fail because the node VM cannot be allocated.
+"""
+pass2_body = "Create rg-p6-aks in centralindia, then read regional and VM-family vCPU usage. Success: the group exists and you can see remaining regional vCPUs."
+command = """
+$RG = "rg-p6-aks"
+$LOCATION = "centralindia"
+az group create -n $RG -l $LOCATION --tags owner=lazaro phase=6
+az vm list-usage -l $LOCATION -o table | Select-String -Pattern "Total Regional|BS Family|DSv"
+"""
 hint = "Create rg-p6-aks, then az vm list-usage filtered to regional and family quota"
 check = "group_exists:rg-p6-aks"
 look_for = ["remaining regional vCPUs"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-p6-aks\"; $LOCATION = \"centralindia\""
+what = "Stores the Phase 6 resource group name and the lab region in PowerShell variables."
+why = "Later AKS commands pass -g $RG. Closing this window clears the variables, so keep the same session."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=6"
+what = "Creates resource group rg-p6-aks in centralindia and tags it for this course."
+why = "The AKS cluster resource lives in this group. The node VMs land in a second managed group that AKS creates."
+
+[[steps.help]]
+cmd = "az vm list-usage -l $LOCATION -o table | Select-String -Pattern \"Total Regional|BS Family|DSv\""
+what = "Lists compute usage for the region, then keeps rows for total regional vCPUs and the BS and DSv families."
+why = "AKS nodes consume VM quota. If remaining vCPUs are under 2, create fails even when the SKU name looks valid."
+
 [[steps]]
 kind = "lab"
 title = "Find an available 2-vCPU SKU"
-body = "This helper is one PowerShell pipeline. Run it as a block. Pick a row with vCPU 2, x64, and no Location restriction. Save that name as $NODE_SKU."
-command = "(az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json) |\n  Where-Object {\n    $_.name -match '^Standard_(B[12]|D2)' -and\n    -not ($_.restrictions | Where-Object { $_.type -eq 'Location' }) -and\n    ($_.capabilities | Where-Object name -eq 'CpuArchitectureType').value -eq 'x64'\n  } |\n  Select-Object name,\n    @{N='vCPU';E={($_.capabilities | Where-Object name -eq 'vCPUs').value}},\n    @{N='RAM_GB';E={($_.capabilities | Where-Object name -eq 'MemoryGB').value}},\n    @{N='BlockedZones';E={($_.restrictions.restrictionInfo.zones) -join ','}} |\n  Sort-Object {[int]$_.vCPU}, {[double]$_.RAM_GB} |\n  Format-Table -AutoSize"
+body = """
+This helper is one PowerShell pipeline. Run it as a block.
+
+az vm list-skus returns every VM size in the region, including sizes blocked for this subscription. The pipeline keeps names that look like 2-vCPU B or D sizes, drops Location restrictions, and keeps x64. Pick a row with vCPU 2, x64, and no Location restriction. Save that name as $NODE_SKU.
+"""
+pass2_body = "List VM SKUs in the lab region and keep available 2-vCPU x64 sizes. Success: you pick one unrestricted x64 size and save it as the node size for aks-learn."
+command = """
+(az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json) |
+  Where-Object {
+    $_.name -match '^Standard_(B[12]|D2)' -and
+    -not ($_.restrictions | Where-Object { $_.type -eq 'Location' }) -and
+    ($_.capabilities | Where-Object name -eq 'CpuArchitectureType').value -eq 'x64'
+  } |
+  Select-Object name,
+    @{N='vCPU';E={($_.capabilities | Where-Object name -eq 'vCPUs').value}},
+    @{N='RAM_GB';E={($_.capabilities | Where-Object name -eq 'MemoryGB').value}},
+    @{N='BlockedZones';E={($_.restrictions.restrictionInfo.zones) -join ','}} |
+  Sort-Object {[int]$_.vCPU}, {[double]$_.RAM_GB} |
+  Format-Table -AutoSize
+"""
 hint = "Run the SKU helper, then pick an available 2-vCPU x64 size"
 check = "self"
 look_for = ["a 2-vCPU x64 SKU with no Location restriction"]
+
+[[steps.help]]
+cmd = "az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json"
+what = "Asks Azure for every virtual machine SKU in the region and turns the JSON into PowerShell objects."
+why = "The raw catalog includes sizes this subscription cannot use. The next filters keep only sizes that can host the AKS node."
+
+[[steps.help]]
+cmd = "Where-Object { $_.name -match '^Standard_(B[12]|D2)' ... Location ... x64 }"
+what = "Keeps Standard_B1, Standard_B2, and Standard_D2 family names, drops SKUs with a Location restriction, and keeps x64 architecture."
+why = "Standard_B2s is often blocked on student accounts. A Location restriction means create will fail with SkuNotAvailable."
+
+[[steps.help]]
+cmd = "Select-Object name, vCPU, RAM_GB, BlockedZones | Sort-Object | Format-Table -AutoSize"
+what = "Prints SKU name, vCPU count, memory, and any blocked availability zones as a table, sorted by size."
+why = "You pick one unrestricted 2-vCPU x64 row. That name becomes $NODE_SKU for az aks create."
 
 [[steps]]
 kind = "lab"
@@ -47,41 +105,160 @@ title = "Create aks-learn"
 body = """
 Replace <available-2vcpu-sku> with the size you picked.
 
-The flags that matter later:
-- --tier free: no paid control plane for this lab
-- --enable-oidc-issuer and --enable-workload-identity: Lesson 6.4 needs both
-- --enable-addons azure-keyvault-secrets-provider: Lesson 6.5 CSI driver
-- --attach-acr $ACR: the cluster can pull the image you pushed in Phase 5
+This create turns on the cluster features later lessons need:
+- Free pricing tier: no paid control plane for this lab
+- OIDC issuer and Workload Identity: Lesson 6.4 needs both
+- azure-keyvault-secrets-provider add-on: Lesson 6.5 CSI driver
+- attach ACR: the cluster identity gets AcrPull on the Phase 5 registry
 
-Create can take several minutes.
+Azure CNI Overlay gives pods addresses from a pod CIDR, not from the node subnet. Create can take several minutes.
 """
-command = "$NODE_SKU = \"<available-2vcpu-sku>\"\naz aks create -g $RG -n aks-learn --sku base --tier free `\n  --node-count 1 --node-vm-size $NODE_SKU `\n  --network-plugin azure --network-plugin-mode overlay `\n  --enable-oidc-issuer --enable-workload-identity `\n  --enable-addons azure-keyvault-secrets-provider `\n  --attach-acr $ACR `\n  --generate-ssh-keys"
+pass2_body = "Create AKS cluster aks-learn in rg-p6-aks with one node of the size you picked, Overlay networking, Workload Identity, the Key Vault CSI add-on, and ACR pull access. Success: provisioning succeeds and the cluster is named aks-learn."
+command = """
+$NODE_SKU = "<available-2vcpu-sku>"
+az aks create -g $RG -n aks-learn --sku base --tier free `
+  --node-count 1 --node-vm-size $NODE_SKU `
+  --network-plugin azure --network-plugin-mode overlay `
+  --enable-oidc-issuer --enable-workload-identity `
+  --enable-addons azure-keyvault-secrets-provider `
+  --attach-acr $ACR `
+  --generate-ssh-keys
+"""
 hint = "az aks create with free tier, OIDC, Workload Identity, Key Vault CSI, attach ACR"
 check = "aks_exists:rg-p6-aks:aks-learn"
 fail_hint = "SkuNotAvailable: pick another 2-vCPU x64 SKU. CLI must be 2.91.0+ for later monitor flags. If $ACR is empty, set it to the Phase 5 registry name."
 look_for = ["aks-learn", "Succeeded"]
 
+[[steps.help]]
+cmd = "$NODE_SKU = \"<available-2vcpu-sku>\""
+what = "Stores the VM size you picked from the SKU helper."
+why = "az aks create uses this as the node VM size. A blocked size fails with SkuNotAvailable."
+
+[[steps.help]]
+cmd = "az aks create -g $RG -n aks-learn --sku base --tier free"
+what = "Creates managed cluster aks-learn in rg-p6-aks on the Base SKU and the Free pricing tier."
+why = "Free tier is the learning tier: you still pay for the node VM, and there is no financially backed control-plane SLA."
+
+[[steps.help]]
+cmd = "--node-count 1 --node-vm-size $NODE_SKU"
+what = "Creates one node of the size stored in $NODE_SKU."
+why = "One node is enough for this lab and keeps student credit down. The size must be a SKU the helper listed as available."
+
+[[steps.help]]
+cmd = "--network-plugin azure --network-plugin-mode overlay"
+what = "Uses Azure CNI with Overlay mode, so pods get IPs from a pod CIDR instead of the node subnet."
+why = "Overlay is the networking mode this course uses. Pods can still reach Azure services through the node."
+
+[[steps.help]]
+cmd = "--enable-oidc-issuer --enable-workload-identity"
+what = "Turns on the cluster OIDC issuer URL and Microsoft Entra Workload Identity."
+why = "Lesson 6.4 federates a managed identity to a Kubernetes ServiceAccount. Both features must be on."
+
+[[steps.help]]
+cmd = "--enable-addons azure-keyvault-secrets-provider"
+what = "Installs the Azure Key Vault provider for the Secrets Store CSI Driver."
+why = "Lesson 6.5 mounts Key Vault secrets into a pod. The add-on also creates a managed identity in the MC_ group."
+
+[[steps.help]]
+cmd = "--attach-acr $ACR"
+what = "Grants the cluster kubelet identity AcrPull on the Azure Container Registry named in $ACR."
+why = "Without this, pods cannot pull the images you pushed in Phase 5."
+
+[[steps.help]]
+cmd = "--generate-ssh-keys"
+what = "Creates SSH keys if this machine does not already have them, for node access."
+why = "az aks create expects SSH keys for the node VMs. This lab uses kubectl, not SSH, after the cluster is up."
+
 [[steps]]
 kind = "lab"
 title = "Get credentials and list nodes"
-body = "get-credentials writes a kubeconfig entry so kubectl talks to this cluster. Then list nodes. One node should be Ready."
-command = "az aks get-credentials -g $RG -n aks-learn\nkubectl get nodes -o wide"
+body = """
+az aks get-credentials writes a kubeconfig entry so kubectl talks to this cluster. kubectl then lists nodes.
+
+Success is one node in Ready. If kubectl talks to a different cluster, get-credentials again for aks-learn.
+"""
+pass2_body = "Download credentials for aks-learn and list cluster nodes. Success: kubectl shows one node in Ready."
+command = """
+az aks get-credentials -g $RG -n aks-learn
+kubectl get nodes -o wide
+"""
 hint = "az aks get-credentials, then kubectl get nodes"
 check = "aks_exists:rg-p6-aks:aks-learn"
 look_for = ["node Ready"]
 
+[[steps.help]]
+cmd = "az aks get-credentials -g $RG -n aks-learn"
+what = "Downloads cluster credentials and merges them into the local kubeconfig so kubectl targets aks-learn."
+why = "kubectl does not use az login by itself. Without this step, kubectl may talk to another cluster or fail."
+
+[[steps.help]]
+cmd = "kubectl get nodes -o wide"
+what = "Lists Kubernetes nodes and extra columns such as internal IP and OS image."
+why = "Ready means the node has joined the cluster and can run pods. This is the live check that create finished."
+
 [[steps]]
 kind = "look"
 title = "Node resource group"
-body = "AKS creates a second group whose name starts with MC_. That group holds the node VM and disks. You look. You do not edit it."
-command = "$MC_RG = (az aks show -g $RG -n aks-learn --query nodeResourceGroup -o tsv).Trim()\naz resource list -g $MC_RG -o table"
+body = """
+AKS creates a second group whose name starts with MC_. That node resource group holds the node VM, disks, and related network resources.
+
+You look. You do not edit it. Changing resources in the MC_ group is unsupported and can break the cluster.
+"""
+pass2_body = "Read the node resource group name from aks-learn, then list resources in that group. Success: you see an MC_ group that holds the node VM and related resources."
+command = """
+$MC_RG = (az aks show -g $RG -n aks-learn --query nodeResourceGroup -o tsv).Trim()
+az resource list -g $MC_RG -o table
+"""
 hint = "az aks show --query nodeResourceGroup, then resource list"
 check = "aks_exists:rg-p6-aks:aks-learn"
 look_for = ["MC_ group", "node resources"]
 
+[[steps.help]]
+cmd = "$MC_RG = (az aks show -g $RG -n aks-learn --query nodeResourceGroup -o tsv).Trim()"
+what = "Reads aks-learn and saves the node resource group name, with surrounding whitespace removed."
+why = "The default name looks like MC_rg-p6-aks_aks-learn_centralindia. You need that name to list the managed resources."
+
+[[steps.help]]
+cmd = "az resource list -g $MC_RG -o table"
+what = "Lists Azure resources in the node resource group as a table."
+why = "You should see the node VM scale set, disks, and network pieces AKS manages. This group is not where you put app resources."
+
 [[steps]]
 kind = "explain"
 title = "Two resource groups"
-body = "rg-p6-aks is yours. The MC_ group is managed by AKS for nodes and disks. Do not hand-edit it."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "rg-p6-aks is yours and holds the AKS cluster resource. The MC_ group is managed by AKS for nodes, disks, and cluster networking. Do not hand-edit the MC_ group."
+depth = "Deleting the cluster also deletes the node resource group. Stopping the cluster keeps both groups and deallocates compute."
 stack = "This cluster will run api-gateway, order-service and document-service."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Deploy an AKS cluster using Azure CLI"
+url = "https://learn.microsoft.com/azure/aks/learn/quick-kubernetes-deploy-cli"
+
+[[steps.links]]
+label = "AKS free, standard, and premium tiers"
+url = "https://learn.microsoft.com/azure/aks/free-standard-pricing-tiers"
+
+[[steps.links]]
+label = "Why AKS creates two resource groups"
+url = "https://learn.microsoft.com/azure/aks/faq"
+
+[[steps.links]]
+label = "Azure CNI Overlay networking"
+url = "https://learn.microsoft.com/azure/aks/azure-cni-overlay"
+
+[[steps.links]]
+label = "Integrate ACR with AKS"
+url = "https://learn.microsoft.com/azure/aks/cluster-container-registry-integration"
+
+[[steps.links]]
+label = "az vm list-usage"
+url = "https://learn.microsoft.com/cli/azure/vm#az-vm-list-usage"
+
+[[steps.links]]
+label = "az vm list-skus"
+url = "https://learn.microsoft.com/cli/azure/vm#az-vm-list-skus"

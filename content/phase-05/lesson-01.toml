@@ -14,10 +14,14 @@ A container image is the app plus a Java runtime. This Dockerfile uses two stage
 - build: JDK compiles the jar and splits it into layers
 - run: JRE only, user spring, not root
 
+The object you build is local image order-service:0.1.0. Azure is not required in this lesson.
+
 Spring Boot 3.3+ uses -Djarmode=tools. Older versions use -Djarmode=layertools. Put this Dockerfile in order-service, then build and run it.
+
+Success: the container starts, and http://localhost:8080/actuator/health responds.
 """
-pass2_body = "Spring Boot 3.3+ uses -Djarmode=tools. Older versions use -Djarmode=layertools. Put this Dockerfile in order-service, then build and run it. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Build order-service:0.1.0 and hit /actuator/health. Write the commands from memory."
+pass2_body = "Save the multi-stage non-root Dockerfile in order-service, build image order-service:0.1.0, and run it on port 8080. Success: /actuator/health responds."
+pass3_body = "Build and run a non-root order-service image tagged 0.1.0. Success: the health endpoint responds and the process is not root."
 
 [[steps]]
 kind = "explain"
@@ -33,24 +37,133 @@ JAVA_TOOL_OPTIONS MaxRAMPercentage=75 tells the JVM to use most of the container
 [[steps]]
 kind = "lab"
 title = "Save the Dockerfile"
-body = "Put this file in the order-service folder, next to pom.xml."
+body = """
+Save this file in the order-service folder, next to pom.xml.
+
+The first FROM is the build stage. The second FROM is the runtime stage that Kubernetes will later run. USER spring means the process is not root. The COPY lines from the build stage copy Boot layers so a later rebuild can reuse unchanged dependency layers.
+"""
+pass2_body = "Save the multi-stage Dockerfile next to the order-service pom.xml. Success: the file contains USER spring and MaxRAMPercentage."
 command = "FROM eclipse-temurin:21-jdk AS build\nWORKDIR /app\nCOPY . .\nRUN ./mvnw -q -DskipTests package && \\\n    java -Djarmode=tools -jar target/*.jar extract --layers --launcher --destination extracted\n\nFROM eclipse-temurin:21-jre\nRUN useradd -r -u 1001 spring\nUSER spring\nWORKDIR /app\nCOPY --from=build /app/extracted/dependencies/ ./\nCOPY --from=build /app/extracted/spring-boot-loader/ ./\nCOPY --from=build /app/extracted/snapshot-dependencies/ ./\nCOPY --from=build /app/extracted/application/ ./\nENV JAVA_TOOL_OPTIONS=\"-XX:MaxRAMPercentage=75\"\nENTRYPOINT [\"java\", \"org.springframework.boot.loader.launch.JarLauncher\"]\n"
 hint = "Use the multi-stage non-root Dockerfile from the roadmap"
 check = "self"
 look_for = ["USER spring", "MaxRAMPercentage"]
 
+[[steps.help]]
+cmd = "FROM eclipse-temurin:21-jdk AS build"
+what = "Starts the build stage from a JDK 21 image and names that stage build."
+why = "Maven needs a JDK to compile. This large image is discarded after the layers are extracted."
+
+[[steps.help]]
+cmd = "WORKDIR /app"
+what = "Sets the working directory inside the build stage to /app."
+why = "COPY and Maven then run in a known folder."
+
+[[steps.help]]
+cmd = "COPY . ."
+what = "Copies the order-service project into /app in the build stage."
+why = "The image build needs pom.xml, the Maven wrapper, and source."
+
+[[steps.help]]
+cmd = "RUN ./mvnw -q -DskipTests package && java -Djarmode=tools -jar target/*.jar extract --layers --launcher --destination extracted"
+what = "Builds the jar with Maven, skipping tests, then extracts Spring Boot layers into extracted."
+why = "Layered extraction splits dependencies from application classes. Spring Boot 3.3+ uses jarmode=tools. Older versions use layertools."
+
+[[steps.help]]
+cmd = "FROM eclipse-temurin:21-jre"
+what = "Starts the run stage from a JRE 21 image."
+why = "The shipped image only needs a JRE. The JDK stays behind in the build stage."
+
+[[steps.help]]
+cmd = "RUN useradd -r -u 1001 spring"
+what = "Creates system user spring with uid 1001."
+why = "The next line switches to that user so the process is not root."
+
+[[steps.help]]
+cmd = "USER spring"
+what = "Sets the runtime user to spring."
+why = "A container that runs as root is a larger blast radius if the app is compromised."
+
+[[steps.help]]
+cmd = "WORKDIR /app"
+what = "Sets the working directory in the run stage to /app."
+why = "The extracted layers are copied here, and JarLauncher starts from this folder."
+
+[[steps.help]]
+cmd = "COPY --from=build /app/extracted/dependencies/ ./"
+what = "Copies the dependencies layer from the build stage into the run image."
+why = "Dependency jars change less often than application classes, so this layer can be reused."
+
+[[steps.help]]
+cmd = "COPY --from=build /app/extracted/spring-boot-loader/ ./"
+what = "Copies the Spring Boot loader layer from the build stage."
+why = "JarLauncher lives in this layer and starts the app."
+
+[[steps.help]]
+cmd = "COPY --from=build /app/extracted/snapshot-dependencies/ ./"
+what = "Copies snapshot dependency jars from the build stage."
+why = "Snapshot libraries are kept separate from release dependencies in the Boot layer split."
+
+[[steps.help]]
+cmd = "COPY --from=build /app/extracted/application/ ./"
+what = "Copies the application classes and resources from the build stage."
+why = "This is the layer that changes when you edit order-service code."
+
+[[steps.help]]
+cmd = "ENV JAVA_TOOL_OPTIONS=\"-XX:MaxRAMPercentage=75\""
+what = "Sets a JVM option so the heap can use up to 75 percent of container memory."
+why = "Without a RAM percentage, the JVM may size itself from the laptop or node, not from the container limit."
+
+[[steps.help]]
+cmd = "ENTRYPOINT [\"java\", \"org.springframework.boot.loader.launch.JarLauncher\"]"
+what = "Starts the Spring Boot layered jar with JarLauncher."
+why = "This is the process Kubernetes will later probe on port 8080."
+
 [[steps]]
 kind = "lab"
 title = "Build and run"
-body = "Build from the folder that contains order-service. Then run and open http://localhost:8080/actuator/health."
+body = """
+Build the image from the folder that contains order-service. Then run the container and map host port 8080 to container port 8080. Open http://localhost:8080/actuator/health.
+
+docker build reads the Dockerfile and tags the image. docker run starts a container and --rm deletes it when it stops. Microsoft Learn Java-on-AKS tutorials use Docker to build and run the image before any registry push.
+
+If order-service needs MySQL, use a local container for Phase 5. The Phase 4 Azure server should already be gone.
+"""
+pass2_body = "Build order-service:0.1.0 and run it with port 8080 published. Success: /actuator/health responds on localhost."
 command = "docker build -t order-service:0.1.0 ./order-service\ndocker run --rm -p 8080:8080 order-service:0.1.0"
 hint = "docker build then docker run -p 8080:8080"
 check = "self"
 look_for = ["http://localhost:8080/actuator/health responds"]
 
+[[steps.help]]
+cmd = "docker build -t order-service:0.1.0 ./order-service"
+what = "Builds a local image named order-service with tag 0.1.0 from the order-service folder."
+why = "Kubernetes later runs this image. The tag 0.1.0 is the version Lesson 5.4 will roll forward from."
+
+[[steps.help]]
+cmd = "docker run --rm -p 8080:8080 order-service:0.1.0"
+what = "Starts a container from that image, publishes port 8080, and removes the container when it stops."
+why = "You prove the image starts and the health endpoint answers before you push anything to Azure."
+
 [[steps]]
 kind = "explain"
 title = "Non-root and RAM percentage"
-body = "USER spring means the process is not root. MaxRAMPercentage=75 keeps the JVM inside the container limit."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "USER spring means the process is not root. MaxRAMPercentage=75 keeps the JVM inside the container limit. A container memory limit is a cgroup limit. The JVM must size itself to that limit, not to the host."
+depth = "Multi-stage builds keep compile tools out of the runtime image. Non-root is a runtime security choice. Memory percentage is a JVM-in-container choice."
 stack = "AKS will kill a container that ignores memory limits. You will prove that in 5.4."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Deploy Spring Boot application to Azure Kubernetes Service"
+url = "https://learn.microsoft.com/azure/developer/java/spring-framework/deploy-spring-boot-java-app-on-kubernetes"
+
+[[steps.links]]
+label = "Spring Boot on Azure"
+url = "https://learn.microsoft.com/azure/developer/java/spring-framework/"
+
+[[steps.links]]
+label = "Introduction to Azure Container Registry"
+url = "https://learn.microsoft.com/azure/container-registry/container-registry-intro"

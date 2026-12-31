@@ -16,7 +16,7 @@ pub struct PhaseMeta {
     pub badge: String,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Lesson {
     pub id: String,
     pub phase: u8,
@@ -37,49 +37,65 @@ pub struct Lesson {
 fn default_true() -> bool {
     true
 }
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
 fn default_xp() -> u32 {
     40
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Step {
     pub kind: StepKind,
     pub title: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub body: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub command: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub help: Vec<CommandHelp>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hint: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub look_for: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub check: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fail_hint: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub explain: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub depth: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub stack: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub question: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pass2_body: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pass3_body: String,
-    #[serde(default)]
+    /// True when the command is supposed to fail. The error is the lesson.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub intentional_fail: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct CommandHelp {
+    pub cmd: String,
+    pub what: String,
+    pub why: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Link {
     pub label: String,
     pub url: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum StepKind {
     Mission,

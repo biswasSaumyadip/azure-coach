@@ -9,22 +9,69 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Grant Storage Blob Data Contributor and upload hello.txt"
-body = "Assign the data-plane role on $ST_ID. Wait 1-5 minutes. Upload and list with --auth-mode login."
-pass2_body = "Assign the data-plane role on $ST_ID. Wait 1-5 minutes. Upload and list with --auth-mode login. Fill the flags yourself. Open Hint only if you stall."
+body = "Grant your user Storage Blob Data Contributor on this one storage account. Wait for the assignment to propagate. Then upload and list hello.txt with Entra login. Success: hello.txt appears in the blob list."
+pass2_body = "Grant yourself Storage Blob Data Contributor on the storage account, wait, then upload and list hello.txt with Entra login. Success: hello.txt is listed."
 pass3_body = "Grant yourself Storage Blob Data Contributor on the storage account, wait, upload hello.txt with login auth."
 
 [[steps]]
 kind = "lab"
 title = "Role, wait, upload"
+body = """
+Assign the data-plane role on `$ST_ID`, list assignments on that account, then upload hello.txt with `--auth-mode login`.
+
+Microsoft Learn says Azure role assignments may take a few minutes to propagate. If upload still returns 403, wait and retry. Keep login mode so you are testing the new role, not the account key.
+"""
+pass2_body = "Grant Storage Blob Data Contributor on the storage account, wait, upload hello.txt, and list blobs with Entra login. Success: hello.txt is in the list."
 command = "az role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID\naz role assignment list --scope $ST_ID -o table\n\nSet-Content -Path hello.txt -Value \"hello from phase 1\"\naz storage blob upload --account-name $ST -c demo -n hello.txt -f hello.txt --auth-mode login\naz storage blob list --account-name $ST -c demo --auth-mode login -o table"
 hint = "role assignment create on $ST_ID, wait, upload with --auth-mode login"
 check = "self"
 fail_hint = "RBAC can take a few minutes. Retry the upload. Keep --auth-mode login."
 look_for = ["hello.txt in the blob list"]
 
+[[steps.help]]
+cmd = "az role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+what = "Creates a role assignment: your user gets Storage Blob Data Contributor on this storage account only."
+why = "Microsoft Learn: Storage Blob Data Contributor can read, write, and delete blob data. Scope $ST_ID keeps the grant on this account, not the whole subscription."
+
+[[steps.help]]
+cmd = "az role assignment list --scope $ST_ID -o table"
+what = "Lists role assignments whose scope is this storage account."
+why = "You confirm the new data role is present before you retry the blob commands."
+
+[[steps.help]]
+cmd = "Set-Content -Path hello.txt -Value \"hello from phase 1\""
+what = "Writes a local text file named hello.txt."
+why = "The next command uploads a real file. The blob name and the local file name are both hello.txt."
+
+[[steps.help]]
+cmd = "az storage blob upload --account-name $ST -c demo -n hello.txt -f hello.txt --auth-mode login"
+what = "Uploads the local file to container demo as blob hello.txt, using your Entra login."
+why = "This is the same data plane that returned 403 in Lesson 1.2. If it works now, the new role is the change."
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c demo --auth-mode login -o table"
+what = "Lists blobs in demo with Entra login."
+why = "Seeing hello.txt proves read access, not only a successful upload message."
+
 [[steps]]
 kind = "explain"
 title = "The same command now works"
 body = "Nothing in the blob command changed except the role on that one resource. Scope matters."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+depth = "A role assignment is assignee + role + scope. Change any one of those and the result can change."
 stack = "Later the pod identity gets this same role on one storage account, not on the whole subscription."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+
+[[steps.links]]
+label = "Assign an Azure role for access to blob data"
+url = "https://learn.microsoft.com/azure/storage/blobs/assign-azure-role-data-access"
+
+[[steps.links]]
+label = "Storage Blob Data Contributor"
+url = "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage#storage-blob-data-contributor"
+
+[[steps.links]]
+label = "az role assignment create"
+url = "https://learn.microsoft.com/cli/azure/role/assignment#az-role-assignment-create"

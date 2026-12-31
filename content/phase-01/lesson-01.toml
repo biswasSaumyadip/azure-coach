@@ -9,23 +9,54 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create the identity lab group and list your roles"
-body = "Create rg-p1-identity. Copy your user principal name from az ad signed-in-user show. Do not type your Gmail address."
-pass2_body = "Create rg-p1-identity. Copy your user principal name from az ad signed-in-user show. Do not type your Gmail address. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create rg-p1-identity, show the signed-in user, store the object id in $ME, list role assignments."
+body = "Create the Phase 1 identity resource group. Then read the signed-in Microsoft Entra user and list the Azure roles that user already has. Success: rg-p1-identity exists, and you can point at your user principal name and at least one role such as Owner or Contributor."
+pass2_body = "Create the Phase 1 identity group. Show the signed-in Entra user, save that user's object id, and list that user's role assignments. Success: you can name the user and one role Azure already granted."
+pass3_body = "Create rg-p1-identity, show the signed-in user, store the object id in $ME, and list role assignments."
 
 [[steps]]
 kind = "lab"
 title = "Group, user, roles"
+body = """
+This step creates the lab group, then asks Microsoft Entra who is signed in, then lists Azure RBAC assignments for that user.
+
+Do not type a Gmail address as the user. Copy `userPrincipalName` from the CLI output. `$ME` is the Entra object id, a GUID. Later role assignments use that GUID.
+"""
+pass2_body = "Create rg-p1-identity. Show the signed-in user, save the object id, and list that user's role assignments. Success: the group exists, and the role table is not empty."
 command = "$RG = \"rg-p1-identity\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=1\n\naz ad signed-in-user show --query \"{name:displayName, upn:userPrincipalName, id:id}\" -o table\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz role assignment list --assignee $ME --all -o table"
 hint = "Create the group, show signed-in user, set $ME, list role assignments --all"
 check = "group_exists:rg-p1-identity"
 look_for = ["userPrincipalName", "GUID in $ME", "Owner or Contributor"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-p1-identity\"; $LOCATION = \"centralindia\""
+what = "Sets the Phase 1 group name and the lab region."
+why = "Later Phase 1 commands reuse $RG. Student Policy allows resource creates in centralindia."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=1"
+what = "Creates the identity lab resource group and tags it."
+why = "Storage, the managed identity, and the VM in later lessons all live in this group. Deleting the group in Lesson 1.7 removes them together."
+
+[[steps.help]]
+cmd = "az ad signed-in-user show --query \"{name:displayName, upn:userPrincipalName, id:id}\" -o table"
+what = "Asks Microsoft Entra ID for the currently signed-in user and prints display name, user principal name, and object id."
+why = "This is the directory identity behind az login. The user principal name is the sign-in name. The object id is the GUID RBAC uses."
+
+[[steps.help]]
+cmd = "$ME = (az ad signed-in-user show --query id -o tsv).Trim()"
+what = "Saves only the signed-in user's object id into $ME, with extra spaces removed."
+why = "Role assignment commands need a stable assignee id. Copying a GUID from a table is easy to mistype."
+
+[[steps.help]]
+cmd = "az role assignment list --assignee $ME --all -o table"
+what = "Lists Azure role assignments for that user. --all includes assignments on resource groups and resources, not only the subscription."
+why = "Azure CLI docs say that without --all, list shows subscription-scope assignments only. You need --all to see the roles this student account already has."
+
 [[steps]]
 kind = "explain"
 title = "You already have a role somewhere"
 body = "The role assignment list is not empty because Azure for Students made you powerful in this tenant. Later you will see that Owner still does not automatically read blob data."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+depth = "Microsoft Entra ID is the directory. Azure RBAC is who can do what on Azure resources. Those are related, and they are not the same role list."
 stack = "document-service will not use your user account in AKS. It will use a managed identity."
 
 [[steps]]
@@ -39,3 +70,11 @@ url = "https://learn.microsoft.com/entra/fundamentals/what-is-entra"
 [[steps.links]]
 label = "Azure roles vs Microsoft Entra roles"
 url = "https://learn.microsoft.com/azure/role-based-access-control/rbac-and-directory-admin-roles"
+
+[[steps.links]]
+label = "az ad signed-in-user show"
+url = "https://learn.microsoft.com/cli/azure/ad/signed-in-user#az-ad-signed-in-user-show"
+
+[[steps.links]]
+label = "az role assignment list"
+url = "https://learn.microsoft.com/cli/azure/role/assignment#az-role-assignment-list"

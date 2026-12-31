@@ -9,27 +9,81 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Stop, confirm Stopped, start, SELECT ping"
-pass2_body = "Stop, confirm Stopped, start, SELECT ping. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Stop, confirm Stopped, start, SELECT ping. Write the commands from memory."
+body = """
+Stop is a cost action. Compute billing stops. Disk stays. Data should still be there after start.
+
+Azure objects: the Phase 4 Flexible Server, and table ping in ordersdb.
+
+Success: state is Stopped after stop, Ready after start, and SELECT ping still returns the row from Lesson 4.2.
+"""
+pass2_body = "Stop the Flexible Server, confirm it is Stopped, start it again, then read table ping. Success: the ping row is still there after start."
+pass3_body = "Stop and start the MySQL Flexible Server and prove table ping survived. Success: you can explain that stop saves compute and keeps disk."
 
 [[steps]]
 kind = "lab"
 title = "Stop and start"
+body = """
+Stop the server, read state, then start it again.
+
+While the server is Stopped, order-service cannot connect. Microsoft documents that compute billing stops when the server stops, and that a stopped server stays stopped for 30 days unless you start it sooner. After 30 days it auto-starts.
+
+Keep $RG and $SERVER. Wait until show reports Stopped before you start, and wait until start finishes before you reconnect.
+"""
+pass2_body = "Stop the Flexible Server, read its state, then start it. Success: you saw Stopped, then the server returns to Ready."
 command = "az mysql flexible-server stop -g $RG -n $SERVER\naz mysql flexible-server show -g $RG -n $SERVER --query state -o tsv\naz mysql flexible-server start -g $RG -n $SERVER"
 hint = "stop, show state, start"
 check = "mysql_in_group:rg-p4-mysql"
 look_for = ["Stopped", "Ready"]
 
+[[steps.help]]
+cmd = "az mysql flexible-server stop -g $RG -n $SERVER"
+what = "Stops the Flexible Server compute."
+why = "Stop is how this course saves student credit between sessions. Disk and backups remain."
+
+[[steps.help]]
+cmd = "az mysql flexible-server show -g $RG -n $SERVER --query state -o tsv"
+what = "Reads the server and prints only the state value."
+why = "You should see Stopped. That is the live proof the stop finished."
+
+[[steps.help]]
+cmd = "az mysql flexible-server start -g $RG -n $SERVER"
+what = "Starts the Flexible Server again."
+why = "The next look step reconnects. Start brings compute back. It does not recreate the database."
+
 [[steps]]
 kind = "look"
 title = "Data survived"
-body = "Reconnect with the same MySQL client and run:"
+body = """
+Reconnect with the same MySQL client, TLS required, and run SELECT * FROM ping;
+
+Replace the host with $SERVER.mysql.database.azure.com if your client needs a full command. The row from Lesson 4.2 should still be there. Stop did not wipe disk.
+"""
+pass2_body = "Reconnect to ordersdb with TLS and read table ping. Success: the ping row from Lesson 4.2 is still there."
 command = "SELECT * FROM ping;"
 check = "self"
 look_for = ["ping row still there"]
 
+[[steps.help]]
+cmd = "SELECT * FROM ping;"
+what = "Reads every row from table ping after the server has started again."
+why = "If id=1 is still present, stop and start kept the data. That is durability of disk, not high availability."
+
 [[steps]]
 kind = "explain"
 title = "Stop saves compute, not disk"
-body = "A stopped server still bills for disk and auto-starts after 30 days. Delete the group when Phase 4 is done."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "A stopped server still bills for disk and auto-starts after 30 days. Delete the group when Phase 4 is done. During stop, the FQDN does not accept app connections. Start is a manual action you take. High availability would fail over without you running start. Lesson 4.7 separates those ideas."
+depth = "Stop/start proves the data files survived a compute pause. It does not prove the app stayed up."
+stack = "If you stop MySQL overnight, Hikari in order-service will fail until you start the server again."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "MySQL Flexible Server overview"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/overview"
+
+[[steps.links]]
+label = "az mysql flexible-server stop"
+url = "https://learn.microsoft.com/cli/azure/mysql/flexible-server#az-mysql-flexible-server-stop"

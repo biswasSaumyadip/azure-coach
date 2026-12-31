@@ -9,34 +9,79 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Run order-service against ordersdb with Flyway, then delete rg-p4-mysql"
-body = "Password JDBC URL first. If 4.5 worked, passwordless with spring-cloud-azure-starter-jdbc-mysql. Compare Hikari maximum-pool-size with max_connections."
-pass2_body = "Password JDBC URL first. If 4.5 worked, passwordless with spring-cloud-azure-starter-jdbc-mysql. Compare Hikari maximum-pool-size with max_connections. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Run order-service against ordersdb with Flyway, then delete rg-p4-mysql. Write the commands from memory."
+body = """
+Build order-service with Spring Data JPA and Flyway against ordersdb.
+
+Azure objects: Flexible Server FQDN, database ordersdb, and resource group rg-p4-mysql.
+
+Password JDBC URL first. If 4.5 worked, passwordless with spring-cloud-azure-starter-jdbc-mysql. Compare Hikari maximum-pool-size with max_connections.
+
+Success: order-service runs against Azure MySQL with Flyway, you compared pool size with max_connections, and rg-p4-mysql is deleted. Phase 5 uses a local MySQL Docker container.
+"""
+pass2_body = "Run order-service against ordersdb with Flyway, first with a password JDBC URL, then passwordless if Lesson 4.5 worked. Compare Hikari pool size with max_connections, then delete rg-p4-mysql. Success: the app ran and the Phase 4 group is gone."
+pass3_body = "Connect order-service to Azure MySQL with TLS, apply Flyway migrations, check pool size against max_connections, and tear down rg-p4-mysql. Success: Phase 4 resources are deleted."
 
 [[steps]]
 kind = "lab"
 title = "JDBC URL"
+body = """
+This step is the JDBC URL shape, not an Azure create. Replace <server> with $SERVER.
+
+sslMode=REQUIRED matches the TLS lab. Port 3306 is the default MySQL port. The database name is ordersdb. Put the password in a secret store or local env for this weekend, not as a committed YAML secret if you can avoid it. The URL itself still needs TLS.
+
+If Lesson 4.5 worked, add spring-cloud-azure-starter-jdbc-mysql, set spring.datasource.azure.passwordless-enabled=true, and remove the password.
+"""
+pass2_body = "Save the order-service JDBC URL for the Azure MySQL FQDN, database ordersdb, and TLS required. Success: the URL uses sslMode=REQUIRED."
 command = "spring.datasource.url=jdbc:mysql://<server>.mysql.database.azure.com:3306/ordersdb?sslMode=REQUIRED"
 hint = "sslMode=REQUIRED on the Azure MySQL host"
 check = "self"
 look_for = ["sslMode=REQUIRED"]
 
+[[steps.help]]
+cmd = "spring.datasource.url=jdbc:mysql://<server>.mysql.database.azure.com:3306/ordersdb?sslMode=REQUIRED"
+what = "Sets the Spring datasource URL to the Flexible Server FQDN, port 3306, database ordersdb, with TLS required."
+why = "Azure MySQL refuses cleartext connections by default. The FQDN is the host name Microsoft recommends in connection strings."
+
 [[steps]]
 kind = "teardown"
 title = "Delete rg-p4-mysql"
-body = "Use a local MySQL Docker container for Phase 5."
+body = """
+Delete the Phase 4 group after order-service has run. Use a local MySQL Docker container for Phase 5.
+
+A stopped server still bills for disk. --yes skips the prompt. --no-wait returns while Azure continues. You run the delete. Azure Coach will not delete resources for you.
+"""
+pass2_body = "Delete rg-p4-mysql. Success: the group is gone."
 command = "az group delete -n rg-p4-mysql --yes --no-wait"
 hint = "az group delete -n rg-p4-mysql --yes --no-wait"
 check = "group_missing:rg-p4-mysql"
 look_for = ["rg-p4-mysql gone"]
 
+[[steps.help]]
+cmd = "az group delete -n rg-p4-mysql --yes --no-wait"
+what = "Deletes resource group rg-p4-mysql and the MySQL server, identities, and related resources in it."
+why = "Phase 4 is finished. Leaving Flexible Server running spends credit even when stopped, because disk still bills."
+
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "sslMode=REQUIRED matches the TLS lab. Hikari pool size times replicas must stay under max_connections."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "sslMode=REQUIRED matches the TLS lab. Hikari pool size times replicas must stay under max_connections. Flyway applies schema migrations when order-service starts. After teardown, Phase 5 should not depend on this Azure MySQL server."
+depth = "Public vs private was chosen at create. Stop saved compute. Restore made a second server. None of those replaced a correct JDBC URL."
+stack = "If replica count grows on AKS later, raise max_connections or lower the pool. Do not discover the ceiling as connection errors in production."
 
 [[steps]]
 kind = "notes"
 title = "Phase 4 in your words"
 body = "Why must public vs private be decided at creation? How does replica count times Hikari pool size relate to max_connections?"
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Connect with encrypted TLS connections"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/how-to-connect-tls-ssl"
+
+[[steps.links]]
+label = "MySQL Flexible Server overview"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/overview"

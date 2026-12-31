@@ -9,28 +9,56 @@ xp = 30
 [[steps]]
 kind = "mission"
 title = "Publish OrderCreated, consume it, throw until dead-letter, then delete the group"
-pass2_body = "Publish OrderCreated, consume it, throw until dead-letter, then delete the group. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Publish OrderCreated, consume it, throw until dead-letter, then delete the group. Write the commands from memory."
+body = "Optional. Configure both services with the Service Bus namespace, publish OrderCreated from order-service, consume it in document-service, then make the consumer throw until the message is dead-lettered. Delete rg-p9-messaging the same day. Success: a poison message lands in the dead-letter queue, and the group is gone."
+pass2_body = "Publish OrderCreated, consume it, throw until the message is dead-lettered, then delete rg-p9-messaging. Success: you can explain dead-letter after max delivery, and the group is gone."
+pass3_body = "Publish OrderCreated from order-service, consume it in document-service, throw until Service Bus dead-letters the message, then delete rg-p9-messaging. Success: the poison message is in the dead-letter queue and the group is gone."
 
 [[steps]]
 kind = "lab"
 title = "Spring binder"
-body = "order-service publishes. document-service consumes with spring-cloud-azure-stream-binder-servicebus. Throw in the consumer to dead-letter after 5 deliveries."
+body = "order-service publishes. document-service consumes with spring-cloud-azure-stream-binder-servicebus. Set the namespace on both services. Microsoft Learn Spring Cloud Stream docs use spring.cloud.azure.servicebus.namespace and DefaultAzureCredential, with no connection string. Throw in the consumer so delivery count rises. After max delivery count 5, Service Bus dead-letters the message with reason MaxDeliveryCountExceeded."
+pass2_body = "Configure both services with the Service Bus namespace, publish and consume OrderCreated, then throw in the consumer until the message is dead-lettered. Success: you see dead-letter after max delivery."
 command = "spring.cloud.azure.servicebus.namespace=<sb-name>"
 hint = "Set the Service Bus namespace on both services. No connection string."
 check = "self"
 look_for = ["dead-letter after max delivery"]
 
+[[steps.help]]
+cmd = "spring.cloud.azure.servicebus.namespace=<sb-name>"
+what = "Sets the Service Bus namespace name in Spring configuration. Replace <sb-name> with $SB from Lesson 9.1."
+why = "Microsoft Learn: this property names the namespace. Spring Cloud Azure then uses DefaultAzureCredential. You do not put a connection string in YAML."
+
 [[steps]]
 kind = "teardown"
 title = "Delete rg-p9-messaging"
+body = "Delete the messaging group and the namespace in it. You run the delete. Service Bus namespaces cost money while they exist."
+pass2_body = "Delete rg-p9-messaging. Success: the group is gone."
 command = "az group delete -n rg-p9-messaging --yes --no-wait"
 hint = "az group delete -n rg-p9-messaging --yes --no-wait"
 check = "group_missing:rg-p9-messaging"
 look_for = ["rg-p9-messaging gone"]
 
+[[steps.help]]
+cmd = "az group delete -n rg-p9-messaging --yes --no-wait"
+what = "Deletes rg-p9-messaging and the Service Bus namespace and queue in it."
+why = "This optional lab is finished. Leaving the namespace running spends credit."
+
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "A poison message that keeps throwing should land in the dead-letter queue, not block the live queue forever."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "A poison message that keeps throwing should land in the dead-letter queue, not block the live queue forever. Microsoft Learn: there is no automatic cleanup of the DLQ. Messages stay until you inspect and complete them."
+depth = "Max delivery count is a queue property. Dead-letter is a subqueue of that queue, named with /$deadletterqueue."
+stack = "document-service must settle or fail a message. A handler that throws without completing the message raises the delivery count."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Spring Cloud Stream with Azure Service Bus"
+url = "https://learn.microsoft.com/azure/developer/java/spring-framework/configure-spring-cloud-stream-binder-java-app-with-service-bus"
+
+[[steps.links]]
+label = "Service Bus dead-letter queues"
+url = "https://learn.microsoft.com/azure/service-bus-messaging/service-bus-dead-letter-queues"

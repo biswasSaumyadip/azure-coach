@@ -9,38 +9,87 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Make blob list fail with your identity"
-body = "Create storage, create a container, then list blobs with --auth-mode login. A 403 is the lesson working."
-pass2_body = "Create storage, create a container, then list blobs with --auth-mode login. A 403 is the lesson working. Fill the flags yourself. Open Hint only if you stall."
+body = "Create a storage account in the identity group, create a container, then list blobs with your Microsoft Entra login. Success: the account exists, and the Entra blob list is denied with 403. That denial is the lesson working."
+pass2_body = "Create storage in rg-p1-identity, create container demo, then list blobs with your Entra login. Success: the login-mode list returns 403."
 pass3_body = "Create storage in rg-p1-identity, create container demo, list blobs with login only, then list again without --auth-mode login."
 
 [[steps]]
 kind = "lab"
 title = "Create storage and try data-plane list"
+body = """
+Create a storage account, save its resource id, then try two data-plane calls with `--auth-mode login`.
+
+Microsoft Learn says `--auth-mode login` authorizes blob operations with your Microsoft Entra identity. Creating the account is a control-plane action. Listing blobs is a data-plane action. Owner can do the first and still fail the second.
+"""
+pass2_body = "Create a storage account in rg-p1-identity, save its id, create container demo, and list blobs with Entra login. Success: the account exists. A 403 on the blob list is expected."
 command = "$ST = \"stlazarop1$(Get-Random -Maximum 99999)\"\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --allow-blob-public-access false --tags owner=lazaro phase=1\n$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()\n\naz storage account show -n $ST -g $RG --query \"{name:name, id:id}\" -o table\naz storage container create --account-name $ST -n demo --auth-mode login\naz storage blob list --account-name $ST -c demo --auth-mode login -o table"
 hint = "Create the account, save $ST_ID, create container demo, blob list --auth-mode login"
 check = "storage_in_group:rg-p1-identity"
 look_for = ["storage account name", "demo container"]
 
+[[steps.help]]
+cmd = "$ST = \"stlazarop1$(Get-Random -Maximum 99999)\""
+what = "Builds a unique storage account name from a random suffix."
+why = "Storage account names are global. A random suffix avoids a name clash."
+
+[[steps.help]]
+cmd = "az storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --allow-blob-public-access false --tags owner=lazaro phase=1"
+what = "Creates a Standard_LRS storage account in the identity group, with anonymous blob public access off."
+why = "This is a control-plane create. Your Owner or Contributor role can create the account. That role does not automatically grant blob data actions."
+
+[[steps.help]]
+cmd = "$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()"
+what = "Reads the storage account and saves its full Azure resource id."
+why = "Lesson 1.3 grants a data role on this one account. The scope must be the resource id, not only the account name."
+
+[[steps.help]]
+cmd = "az storage account show -n $ST -g $RG --query \"{name:name, id:id}\" -o table"
+what = "Prints the account name and resource id so you can confirm they match $ST and $ST_ID."
+why = "Later commands fail if $ST is empty or from an old window."
+
+[[steps.help]]
+cmd = "az storage container create --account-name $ST -n demo --auth-mode login"
+what = "Creates blob container demo using your Entra login as the data-plane credential."
+why = "Microsoft documents that Entra data operations need a data role such as Storage Blob Data Contributor. If this create is denied, that is the same missing data role as the blob list."
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c demo --auth-mode login -o table"
+what = "Lists blobs in container demo using your Entra login."
+why = "This is the data-plane check. A 403 means Azure authenticated you and still refused blob data access."
+
 [[steps]]
 kind = "break"
 title = "403 is success for this lesson"
-body = "Run the login-mode list again if you need to see the 403. az storage account show and container create use control-plane actions. blob list --auth-mode login uses a dataAction. Owner does not automatically grant dataActions."
+body = "Run the login-mode blob list again if you need to see the 403. `az storage account show` manages the account. `az storage blob list --auth-mode login` reads blob data. Microsoft Learn: even the account owner needs an explicit data role for Entra blob operations."
+pass2_body = "List blobs in container demo with your Entra login. Success: Azure returns 403 or AuthorizationPermissionMismatch."
 command = "az storage blob list --account-name $ST -c demo --auth-mode login -o table"
 hint = "blob list --auth-mode login. A 403 here is the lesson working."
 check = "self"
 fail_hint = "A 403 here is the lesson working. Keep --auth-mode login."
-question = "Why can you create a container and still fail to list blobs?"
+intentional_fail = true
+question = "You can create the storage account with your current role. Why can listing blobs with --auth-mode login still return 403?"
 look_for = ["403", "AuthorizationPermissionMismatch or not authorized"]
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c demo --auth-mode login -o table"
+what = "Repeats the Entra blob list so you can read the 403 error."
+why = "The error is the proof that control-plane Owner is not blob data access."
 
 [[steps]]
 kind = "break"
 title = "Keys bypass RBAC"
-body = "Run blob list again without --auth-mode login. That path falls back to the storage account key and returns []."
+body = "List blobs again and omit `--auth-mode login`. Microsoft Learn says that if you omit `--auth-mode`, Azure CLI tries to retrieve the account access key. The key path can succeed even when Entra login failed."
+pass2_body = "List blobs in container demo without Entra login mode. Success: the command returns an empty list instead of 403."
 command = "az storage blob list --account-name $ST -c demo -o json"
 hint = "blob list without --auth-mode login"
 check = "self"
-question = "Why did the key path succeed when login failed?"
+question = "Why did the blob list succeed when you omitted --auth-mode login, after the same list with login returned 403?"
 look_for = ["[] or an empty blob list"]
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c demo -o json"
+what = "Lists blobs and lets Azure CLI fall back to the storage account key."
+why = "The key is a shared secret for the whole account. It skips the Entra data-role check. That is why this course keeps --auth-mode login when the lesson is about identity."
 
 [[steps]]
 kind = "explain"
@@ -52,6 +101,10 @@ stack = "If document-service uses a key, you never see this 403. If it uses iden
 [[steps]]
 kind = "read"
 title = "Read after the check"
+
+[[steps.links]]
+label = "Authorize blob data operations with Azure CLI"
+url = "https://learn.microsoft.com/azure/storage/blobs/authorize-data-operations-cli"
 
 [[steps.links]]
 label = "What is Azure RBAC"

@@ -15,9 +15,11 @@ CI means: every change is tested, and only a good main build publishes an image.
 Create the pipeline from the YAML. Replace <acr-name> with your Phase 5 registry name.
 
 Hosted agents may need a parallelism request. Until then use a self-hosted agent on your PC. Keep aks-learn stopped when you are not deploying.
+
+Success: a pull request runs Maven verify, a merge to main pushes an image tagged with the build id, and the k8s folder is published as artifact manifests.
 """
-pass2_body = "Create the pipeline from the YAML below. Replace <acr-name>. Hosted agents may need a parallelism request; until then use a self-hosted agent on your PC. Keep aks-learn stopped when you are not deploying. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Pipeline: Maven verify, push image on main, publish k8s manifests. Write the commands from memory."
+pass2_body = "Create the CI pipeline for order-service so pull requests run tests, main builds push an image to ACR, and Kubernetes manifests are published as an artifact. Success: verify runs on the PR, and an image tag appears only after a non-PR main build."
+pass3_body = "Build a pipeline that tests with Maven, pushes the image only off pull requests, and publishes k8s manifests."
 
 [[steps]]
 kind = "explain"
@@ -25,7 +27,7 @@ title = "Read the pipeline in five pieces"
 body = """
 1. trigger and pr on main: a merge to main starts a full run. A pull request starts build validation.
 2. variables: acrName is the registry. tag is the build id, so each run gets a unique image tag. The variable group order-service-kv is for secrets that must not sit in YAML.
-3. Cache@2 and Maven@4 verify: restore ~/.m2, then compile and test. If a test fails, the job stops here.
+3. Cache@2 and Maven@4 verify: restore the Maven repository, then compile and test. If a test fails, the job stops here.
 4. Docker@2 buildAndPush: this step has condition PullRequest is false. A PR can test. A PR must not push an image.
 5. publish k8s as artifact manifests: Lesson 7.5 will deploy those files. This lesson only publishes them.
 """
@@ -33,24 +35,173 @@ body = """
 [[steps]]
 kind = "lab"
 title = "Save the CI pipeline YAML"
-body = "Paste this YAML into the pipeline. Replace <acr-name>. trigger and pr on main. Cache Maven. Maven@4 verify. Docker@2 buildAndPush except on PRs. publish k8s artifact."
-command = "trigger:\n  branches:\n    include: [ main ]\n\npr:\n  branches:\n    include: [ main ]\n\npool:\n  vmImage: ubuntu-latest\n\nvariables:\n  - group: order-service-kv\n  - name: acrName\n    value: <acr-name>\n  - name: imageRepo\n    value: order-service\n  - name: tag\n    value: $(Build.BuildId)\n\nstages:\n  - stage: Build\n    jobs:\n      - job: BuildAndTest\n        steps:\n          - task: Cache@2\n            inputs:\n              key: 'maven | \"$(Agent.OS)\" | **/pom.xml'\n              path: $(Pipeline.Workspace)/.m2/repository\n          - task: Maven@4\n            inputs:\n              mavenPomFile: pom.xml\n              goals: verify\n              options: -Dmaven.repo.local=$(Pipeline.Workspace)/.m2/repository\n              javaHomeOption: JDKVersion\n              jdkVersionOption: '1.21'\n              publishJUnitResults: true\n              testResultsFiles: '**/surefire-reports/TEST-*.xml'\n          - task: Docker@2\n            condition: ne(variables['Build.Reason'], 'PullRequest')\n            inputs:\n              command: buildAndPush\n              containerRegistry: acr-connection\n              repository: $(imageRepo)\n              dockerfile: Dockerfile\n              tags: $(tag)\n          - publish: k8s\n            artifact: manifests\n"
+body = """
+Paste this YAML into the pipeline. Replace <acr-name>.
+
+trigger and pr watch main. Cache@2 stores Maven packages. Maven@4 runs verify on JDK 21. Docker@2 builds and pushes only when the run is not a pull request, using service connection acr-connection. The last step publishes the k8s folder as artifact manifests.
+"""
+pass2_body = "Save the CI YAML, replace the registry name, and run the pipeline. Success: Maven verify runs, image push is skipped on pull requests, and artifact manifests is published."
+command = """
+trigger:
+  branches:
+    include: [ main ]
+
+pr:
+  branches:
+    include: [ main ]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: order-service-kv
+  - name: acrName
+    value: <acr-name>
+  - name: imageRepo
+    value: order-service
+  - name: tag
+    value: $(Build.BuildId)
+
+stages:
+  - stage: Build
+    jobs:
+      - job: BuildAndTest
+        steps:
+          - task: Cache@2
+            inputs:
+              key: 'maven | "$(Agent.OS)" | **/pom.xml'
+              path: $(Pipeline.Workspace)/.m2/repository
+          - task: Maven@4
+            inputs:
+              mavenPomFile: pom.xml
+              goals: verify
+              options: -Dmaven.repo.local=$(Pipeline.Workspace)/.m2/repository
+              javaHomeOption: JDKVersion
+              jdkVersionOption: '1.21'
+              publishJUnitResults: true
+              testResultsFiles: '**/surefire-reports/TEST-*.xml'
+          - task: Docker@2
+            condition: ne(variables['Build.Reason'], 'PullRequest')
+            inputs:
+              command: buildAndPush
+              containerRegistry: acr-connection
+              repository: $(imageRepo)
+              dockerfile: Dockerfile
+              tags: $(tag)
+          - publish: k8s
+            artifact: manifests
+"""
 hint = "Paste this YAML into the pipeline. Replace <acr-name>."
 check = "self"
 look_for = ["Maven verify", "push only off PR"]
 
+[[steps.help]]
+cmd = "trigger:"
+what = "Starts the CI trigger block for commits."
+why = "A merge to main must start a full build, test, and image push."
+
+[[steps.help]]
+cmd = "trigger / pr: branches include main"
+what = "Starts the pipeline on commits to main and on pull requests that target main."
+why = "PR runs are build validation for the branch policy in Lesson 7.2. Main runs are the full CI path."
+
+[[steps.help]]
+cmd = "pool: vmImage ubuntu-latest"
+what = "Runs the job on a Microsoft-hosted Ubuntu agent."
+why = "Hosted parallelism may be blocked on a new organization. Use a self-hosted agent if the job never starts."
+
+[[steps.help]]
+cmd = "variables: group order-service-kv; acrName; imageRepo; tag $(Build.BuildId)"
+what = "Loads the Key Vault variable group and sets registry name, image repository, and a unique tag from the build id."
+why = "Secrets stay in the variable group. Each successful main build gets its own image tag."
+
+[[steps.help]]
+cmd = "Cache@2 path $(Pipeline.Workspace)/.m2/repository"
+what = "Restores and saves the Maven local repository between runs."
+why = "A warm cache shortens later verify runs. The cache key includes the OS and pom.xml."
+
+[[steps.help]]
+cmd = "Maven@4 goals: verify; jdkVersionOption 1.21"
+what = "Runs Maven verify with JDK 21 and publishes JUnit results from Surefire reports."
+why = "verify compiles and tests. A failed test fails the job before Docker runs."
+
+[[steps.help]]
+cmd = "Docker@2 condition not PullRequest; command buildAndPush; containerRegistry acr-connection"
+what = "Builds the Dockerfile and pushes image order-service with the build-id tag, using registry connection acr-connection, and skips this step on pull requests."
+why = "A PR must not publish an image. acr-connection is the Lesson 7.3 registry connection, so YAML holds no registry password."
+
+[[steps.help]]
+cmd = "publish: k8s; artifact: manifests"
+what = "Uploads the k8s folder as pipeline artifact manifests."
+why = "Lesson 7.5 deploys those files. This lesson only stores them on the run."
+
 [[steps]]
 kind = "break"
 title = "A failing test must stop the push"
-body = "Break a test on purpose, open a PR, watch build validation fail. Fix it. A failed verify must not push an image."
-command = "git checkout -b fail-test\n# Make one test fail, then:\ngit add -A\ngit commit -m \"break a test on purpose\"\ngit push -u origin fail-test"
+body = """
+Break a test on purpose, push a branch, and open a pull request. Watch build validation fail. Then fix the test.
+
+A failed Maven verify must not push an image. Check ACR for a new tag after the red run.
+"""
+pass2_body = "Make one test fail, push a branch, and open a pull request. Success: build validation fails and ACR has no new image tag from that run."
+command = """
+git checkout -b fail-test
+# Make one test fail, then:
+git add -A
+git commit -m "break a test on purpose"
+git push -u origin fail-test
+"""
 hint = "Branch, fail a test, push, open a PR, watch build validation fail"
 check = "self"
-question = "Did a failed verify still push an image?"
+intentional_fail = true
+question = "After Maven verify failed on the pull request, did the pipeline still push a new image tag to ACR?"
 look_for = ["build validation failed", "no new image tag"]
+
+[[steps.help]]
+cmd = "git checkout -b fail-test"
+what = "Creates and switches to local branch fail-test."
+why = "The broken test must not land on main. The pull request is the path that runs build validation."
+
+[[steps.help]]
+cmd = "# Make one test fail, then:"
+what = "A comment reminding you to edit one test so Maven verify fails."
+why = "The pipeline should stop at the red test. Git commands alone do not fail the build."
+
+[[steps.help]]
+cmd = "git add -A"
+what = "Stages all local changes, including the failing test."
+why = "The commit must include the broken test, or the pipeline still passes."
+
+[[steps.help]]
+cmd = "git commit -m \"break a test on purpose\""
+what = "Creates a commit with that message."
+why = "The pull request needs a commit to run. Mention a work item id if main policy requires it."
+
+[[steps.help]]
+cmd = "git push -u origin fail-test"
+what = "Pushes branch fail-test to the Azure Repos remote and sets upstream tracking."
+why = "After the push, open a pull request to main and watch build validation fail."
 
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "Verify runs on the PR. Image push waits for main. A red test must not publish a tag."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Verify runs on the PR. Image push waits for a non-PR run. A red test must not publish a tag."
+depth = "Docker@2 uses acr-connection. The condition checks Build.Reason so pull request runs skip buildAndPush."
+stack = "order-service images in ACR are the artifacts Lesson 7.5 deploys to aks-learn."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Maven@4 task"
+url = "https://learn.microsoft.com/azure/devops/pipelines/tasks/reference/maven-v4"
+
+[[steps.links]]
+label = "Docker@2 task"
+url = "https://learn.microsoft.com/azure/devops/pipelines/tasks/reference/docker-v2"
+
+[[steps.links]]
+label = "Microsoft-hosted agents"
+url = "https://learn.microsoft.com/azure/devops/pipelines/agents/hosted"

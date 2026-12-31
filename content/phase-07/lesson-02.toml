@@ -9,26 +9,58 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Import Phase 3-6 code and protect main"
-pass2_body = "Import Phase 3-6 code and protect main. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Import Phase 3-6 code and protect main. Write the commands from memory."
+body = """
+Azure Repos holds the Git repository. Import the Phase 3-6 code, then protect branch main.
+
+On main add: minimum reviewers, linked work items, comment resolution, and build validation once Lesson 7.4 exists.
+
+Success: a direct push to main is rejected, and a pull request is the path that can merge.
+"""
+pass2_body = "Import the Phase 3-6 code into Azure Repos and protect branch main with review, work item, comment, and later build policies. Success: main requires a pull request."
+pass3_body = "Import the course code into Azure Repos and protect main so changes land through a pull request."
 
 [[steps]]
 kind = "lab"
 title = "Branch policies"
-body = "On main add: minimum reviewers, linked work items, comment resolution, and build validation once Lesson 7.4 exists."
+body = """
+The portal is the lab. Import the repository if it is not already in the project. On branch main, add branch policies: minimum number of reviewers, check for linked work items, check for comment resolution, and build validation after the CI pipeline exists.
+
+A protected branch rejects a direct push. The pull request is the door.
+"""
+pass2_body = "Protect main with reviewer, work item, comment, and build validation policies. Success: Azure Repos shows that main requires a pull request."
 check = "self"
 look_for = ["main requires a PR"]
 
 [[steps]]
 kind = "break"
 title = "Push straight to main"
-body = "Try a direct push or a PR with no work item. Read the policy failure."
+body = """
+Try a direct push to main, or open a pull request with no linked work item. Read the policy failure in Git or in the pull request.
+
+The rejection is the lesson. Copy the policy name from the error.
+"""
+pass2_body = "Attempt a direct push to main or a pull request that skips a required policy. Success: Azure Repos rejects the change and you can name the policy that blocked it."
 check = "self"
-question = "Which policy blocked you?"
+intentional_fail = true
+question = "After you tried to change main, which branch policy rejected the push or blocked the pull request?"
 look_for = ["push rejected"]
 
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "A protected main branch rejects a direct push. The PR is the door."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "A protected main branch rejects a direct push. The pull request is the door. Linked work items connect the change to the Boards plan from Lesson 7.1."
+depth = "Build validation can start only after Lesson 7.4 creates the pipeline. Until then, the other policies still protect main."
+stack = "The same main branch later triggers CI for order-service."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Branch policies in Azure Repos"
+url = "https://learn.microsoft.com/azure/devops/repos/git/branch-policies"
+
+[[steps.links]]
+label = "Import a Git repository"
+url = "https://learn.microsoft.com/azure/devops/repos/git/import-git-repository"

@@ -9,24 +9,72 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Install order-service and document-service from one chart, two values files"
-pass2_body = "Install order-service and document-service from one chart, two values files. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Install order-service and document-service from one chart, two values files. Write the commands from memory."
+body = """
+Helm packages Kubernetes objects as a chart. A release is one named install of that chart. This lesson stamps the same chart twice with different values files.
+
+Kubernetes objects: Helm releases order-service and document-service, chart charts/spring-service, and the Deployments and Services those releases create.
+
+The chart must already exist at charts/spring-service, with values-order.yaml and values-document.yaml.
+
+Success: helm list shows both releases, and both pods are Running. Write $ACR down. rg-shared-acr stays.
+"""
+pass2_body = "Install order-service and document-service from one chart and two values files. Success: two Helm releases are listed and the pods are Running."
+pass3_body = "Install both Spring services from one Helm chart with two values files. Success: both releases exist and the pods are Running."
 
 [[steps]]
 kind = "lab"
 title = "Helm upgrade --install"
+body = """
+helm upgrade --install creates the release if it is missing and upgrades it if it already exists. Each command uses the same chart and a different values file. helm list shows the releases.
+
+Microsoft Learn describes Helm as a packaging tool for Kubernetes charts, similar to a package manager. A chart is a package of preconfigured Kubernetes resources.
+"""
+pass2_body = "Install both services from the shared chart, then list Helm releases. Success: order-service and document-service both appear."
 command = "helm upgrade --install order-service charts/spring-service -f values-order.yaml\nhelm upgrade --install document-service charts/spring-service -f values-document.yaml\nhelm list"
 hint = "helm upgrade --install twice with different values files"
 check = "self"
 look_for = ["two releases", "pods Running"]
 
+[[steps.help]]
+cmd = "helm upgrade --install order-service charts/spring-service -f values-order.yaml"
+what = "Installs or upgrades Helm release order-service from chart spring-service using the order values file."
+why = "The chart is the template. The values file supplies the image, name, and probes for order-service."
+
+[[steps.help]]
+cmd = "helm upgrade --install document-service charts/spring-service -f values-document.yaml"
+what = "Installs or upgrades Helm release document-service from the same chart with the document values file."
+why = "One chart, two releases. You do not copy the whole YAML for each service."
+
+[[steps.help]]
+cmd = "helm list"
+what = "Lists Helm releases in the current namespace."
+why = "You confirm both release names exist after the two install commands."
+
 [[steps]]
 kind = "explain"
 title = "Eureka is optional on Kubernetes"
-body = "The Service name is DNS. Helm is how you stamp the same chart twice. Write $ACR down. rg-shared-acr stays."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "The Service name is DNS. Helm is how you stamp the same chart twice. Write $ACR down. rg-shared-acr stays. A Helm release is a named install of a chart. upgrade --install is safe to rerun."
+depth = "On Kubernetes, pods find each other by Service DNS names. Eureka is a Spring Cloud registry. It is optional when the platform already provides service discovery."
+stack = "Phase 6 deploys these same services onto AKS. The registry from Lesson 5.2 stays."
 
 [[steps]]
 kind = "notes"
 title = "Phase 5 in your words"
 body = "How do you debug ImagePullBackOff, CrashLoopBackOff and OOMKilled?"
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Develop on AKS with Helm"
+url = "https://learn.microsoft.com/azure/aks/quickstart-helm"
+
+[[steps.links]]
+label = "Install existing applications with Helm in AKS"
+url = "https://learn.microsoft.com/azure/aks/kubernetes-helm"
+
+[[steps.links]]
+label = "Kubernetes core concepts for AKS"
+url = "https://learn.microsoft.com/azure/aks/concepts-clusters-workloads"

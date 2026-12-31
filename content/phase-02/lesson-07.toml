@@ -7,6 +7,13 @@ optional = false
 xp = 40
 
 [[steps]]
+kind = "mission"
+title = "Name the other doors, then delete the network lab"
+body = "Name the two storage network doors this lab did not build, then delete rg-p2-network. Success: you can tell Private Link from a public firewall and from a service endpoint, and the group is gone."
+pass2_body = "Name the other two storage network doors, then delete resource group rg-p2-network. Success: you can tell those doors from Private Link, and the group is gone."
+pass3_body = "Name Private Link, public firewall rules, and service endpoints, then delete rg-p2-network. Success: the group is gone."
+
+[[steps]]
 kind = "explain"
 title = "The other two doors"
 body = """
@@ -14,7 +21,7 @@ You already built Private Link: a private IP in your VNet, plus private DNS.
 
 The other two doors:
 - Public endpoint + firewall rules: the service stays public, only listed IPs or VNets enter.
-- Service endpoints: the subnet is allowed into the public service. Traffic still uses the public endpoint. There is no private IP in your VNet.
+- Service endpoints: the subnet is allowed into the public service. Traffic still uses the public endpoint. There is no private IP in your VNet. DNS entries for the service stay as they are and continue to resolve to public IP addresses.
 
 Name these, even though this lab does not build them:
 - Route table / UDR: override Azure system routes, for example send 0.0.0.0/0 to a firewall.
@@ -39,12 +46,61 @@ Draw:
 
 Then write why this fails if the private endpoint exists but private DNS is missing: the pod still gets the public IP, and public access is disabled.
 """
+pass2_body = "Draw the AKS pod path to private storage, including private DNS and the private endpoint NIC. Success: you can say why a missing private DNS zone still fails after public access is disabled."
+pass3_body = "Draw the AKS pod path to the blob private endpoint. Success: the drawing includes private DNS, 10.10.2.x, and the private endpoint NIC."
 
 [[steps]]
 kind = "teardown"
 title = "Delete rg-p2-network today"
-body = "The VM and private endpoint cost money while they exist."
+body = """
+This step deletes the Phase 2 resource group and every resource in it: vnet-learn, nsg-app, vm-test, the public IP, the storage account, pe-blob, and the private DNS zone.
+
+You run the delete. Azure Coach will not delete resources for you. --yes skips the confirmation prompt. --no-wait lets PowerShell return while Azure finishes. The VM and private endpoint cost money while they exist.
+"""
+pass2_body = "Delete resource group rg-p2-network. Success: the group is gone."
 command = "az group delete -n $RG --yes --no-wait"
 hint = "az group delete -n rg-p2-network --yes --no-wait"
 check = "group_missing:rg-p2-network"
 look_for = ["rg-p2-network gone"]
+
+[[steps.help]]
+cmd = "az group delete -n $RG --yes --no-wait"
+what = "Deletes rg-p2-network and the resources inside it. --yes skips the prompt. --no-wait returns before Azure finishes."
+why = "The VM, public IP, and private endpoint keep using student credit. The check waits until the group is missing."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages. You already built Private Link, named the other two doors, and deleted the lab group."
+
+[[steps.links]]
+label = "Azure Private Link"
+url = "https://learn.microsoft.com/azure/private-link/private-link-overview"
+
+[[steps.links]]
+label = "Virtual network service endpoints"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-network-service-endpoints-overview"
+
+[[steps.links]]
+label = "Firewall rules and network access for Azure Storage"
+url = "https://learn.microsoft.com/azure/storage/common/storage-network-security"
+
+[[steps.links]]
+label = "Virtual network peering"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-network-peering-overview"
+
+[[steps.links]]
+label = "Azure NAT Gateway"
+url = "https://learn.microsoft.com/azure/virtual-network/nat-gateway/nat-overview"
+
+[[steps.links]]
+label = "Virtual network traffic routing"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-networks-udr-overview"
+
+[[steps.links]]
+label = "Subnet delegation"
+url = "https://learn.microsoft.com/azure/virtual-network/subnet-delegation-overview"
+
+[[steps.links]]
+label = "Azure CNI Overlay networking in AKS"
+url = "https://learn.microsoft.com/azure/aks/azure-cni-overlay"

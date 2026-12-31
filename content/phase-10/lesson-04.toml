@@ -9,30 +9,96 @@ xp = 40
 [[steps]]
 kind = "teardown"
 title = "Delete the four lab groups"
-body = "You run every delete. --no-wait starts the delete and returns. The groups can take several minutes to disappear."
-command = "az group delete -n rg-capstone --yes --no-wait\naz group delete -n rg-shared-acr --yes --no-wait\naz group delete -n rg-p6-aks --yes --no-wait\naz group delete -n rg-p4-mysql --yes --no-wait"
+body = """
+You run every delete. --yes skips the prompt. --no-wait starts the delete and returns. The groups can take several minutes to disappear.
+
+Delete rg-capstone, rg-shared-acr, rg-p6-aks, and rg-p4-mysql. Azure Coach will not delete resources for you. Success is delete accepted for all four groups, then the groups gone.
+"""
+pass2_body = "Delete resource groups rg-capstone, rg-shared-acr, rg-p6-aks, and rg-p4-mysql. Success: Azure accepts all four deletes."
+command = """
+az group delete -n rg-capstone --yes --no-wait
+az group delete -n rg-shared-acr --yes --no-wait
+az group delete -n rg-p6-aks --yes --no-wait
+az group delete -n rg-p4-mysql --yes --no-wait
+"""
 hint = "Delete rg-capstone, rg-shared-acr, rg-p6-aks, and rg-p4-mysql"
 check = "groups_missing:rg-capstone,rg-shared-acr,rg-p6-aks,rg-p4-mysql"
 fail_hint = "Delete the groups yourself. Wait until they disappear before the next check."
 look_for = ["delete accepted for all four groups"]
 
+[[steps.help]]
+cmd = "az group delete -n rg-capstone --yes --no-wait"
+what = "Starts delete of the capstone resource group, including aks-capstone, MySQL, vault, storage, and identities."
+why = "The capstone is finished. Leaving it running spends the rest of the student credit."
+
+[[steps.help]]
+cmd = "az group delete -n rg-shared-acr --yes --no-wait"
+what = "Starts delete of the shared Azure Container Registry resource group."
+why = "ACR was kept from Phase 5 until the capstone. Basic ACR still bills while it exists."
+
+[[steps.help]]
+cmd = "az group delete -n rg-p6-aks --yes --no-wait"
+what = "Starts delete of the Phase 6 group, including aks-learn, law-learn, and appi-learn."
+why = "Phase 6-8 leftovers still cost money if the group remains."
+
+[[steps.help]]
+cmd = "az group delete -n rg-p4-mysql --yes --no-wait"
+what = "Starts delete of the Phase 4 MySQL resource group."
+why = "A stopped Flexible Server still keeps storage. Delete the group when the course is done."
+
 [[steps]]
 kind = "look"
 title = "List leftovers"
-body = "After the deletes finish, list groups and resources. Also remove DevOps service connections that point at deleted resources and leftover federated identities."
-command = "az group list -o table\naz resource list -o table"
+body = """
+After the deletes finish, list groups and resources. The four lab groups should be gone.
+
+Also remove Azure DevOps service connections that point at deleted resources, and delete leftover federated identities. Those identity objects can remain if they lived outside the deleted groups.
+"""
+pass2_body = "List resource groups and resources after the deletes finish. Success: the four lab groups are gone and you can see any leftover resources."
+command = """
+az group list -o table
+az resource list -o table
+"""
 hint = "az group list and az resource list"
 check = "groups_missing:rg-capstone,rg-shared-acr,rg-p6-aks,rg-p4-mysql"
 look_for = ["no lab groups left"]
 
+[[steps.help]]
+cmd = "az group list -o table"
+what = "Lists resource groups in the subscription as a table."
+why = "You confirm rg-capstone, rg-shared-acr, rg-p6-aks, and rg-p4-mysql are gone."
+
+[[steps.help]]
+cmd = "az resource list -o table"
+what = "Lists remaining Azure resources in the subscription as a table."
+why = "A leftover public IP, identity, or workspace can still bill after you thought the lab was clean."
+
 [[steps]]
 kind = "lab"
 title = "List deleted vaults and purge if needed"
-body = "Soft-deleted vaults still hold the name. Purge only if you need that vault name again. Replace <vault-name>."
-command = "az keyvault list-deleted -o table\naz keyvault purge -n <vault-name>"
+body = """
+Soft-deleted vaults still hold the name. List deleted vaults. Purge only if you need that vault name again. Replace <vault-name>.
+
+Purge permanently deletes the vault. If purge protection is on, purge is blocked until the retention period ends.
+"""
+pass2_body = "List soft-deleted Key Vaults, and purge a vault only if you need to reuse its name. Success: you can see the deleted vault list."
+command = """
+az keyvault list-deleted -o table
+az keyvault purge -n <vault-name>
+"""
 hint = "list-deleted, then purge a vault only if you need the name again"
 check = "self"
 look_for = ["deleted vaults listed"]
+
+[[steps.help]]
+cmd = "az keyvault list-deleted -o table"
+what = "Lists soft-deleted Key Vaults in the subscription."
+why = "A deleted vault name cannot be reused until the vault is recovered or purged."
+
+[[steps.help]]
+cmd = "az keyvault purge -n <vault-name>"
+what = "Permanently deletes a soft-deleted vault. Replace <vault-name> with a name from the list."
+why = "Purge only when you need that name again. Purge protection blocks this until retention ends."
 
 [[steps]]
 kind = "notes"
@@ -43,4 +109,22 @@ body = "infra/create.ps1 builds from empty. A merged PR reaches dev and prod aft
 kind = "explain"
 title = "Pass complete when the subscription is quiet"
 body = "If leftover groups remain, the lab is not done. Then start Pass 2 when you want less help and deeper questions."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+depth = "Group delete is asynchronous with --no-wait. Soft-deleted vaults are the usual leftover that still reserves a name."
+stack = "A quiet subscription means AKS, MySQL, ACR, Monitor, and Key Vault are no longer charging."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "az group delete"
+url = "https://learn.microsoft.com/cli/azure/group#az-group-delete"
+
+[[steps.links]]
+label = "Key Vault soft-delete overview"
+url = "https://learn.microsoft.com/azure/key-vault/general/soft-delete-overview"
+
+[[steps.links]]
+label = "Key Vault recovery, soft delete, and purge"
+url = "https://learn.microsoft.com/azure/key-vault/general/key-vault-recovery"

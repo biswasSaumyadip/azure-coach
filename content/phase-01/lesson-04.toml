@@ -9,23 +9,59 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create id-orders and grant it the blob role"
-body = "A managed identity has no password. Azure holds the credential. Give it Storage Blob Data Contributor on $ST_ID."
-pass2_body = "A managed identity has no password. Azure holds the credential. Give it Storage Blob Data Contributor on $ST_ID. Fill the flags yourself. Open Hint only if you stall."
+body = "Create a user-assigned managed identity named id-orders. Grant that identity Storage Blob Data Contributor on the storage account. Success: id-orders exists, and the role list on the account includes it."
+pass2_body = "Create managed identity id-orders and grant it Storage Blob Data Contributor on the storage account. Success: the identity exists and the role assignment is listed."
 pass3_body = "Create user-assigned identity id-orders, grant Storage Blob Data Contributor on the storage account."
 
 [[steps]]
 kind = "lab"
 title = "Create identity and assign role"
+body = """
+Create the identity, print it, save principalId and clientId, then grant the blob data role to that principal.
+
+A managed identity has no password in your files. Azure holds the credential. `principalId` is the object id RBAC uses. `clientId` is the application id the VM or later the pod asks for.
+"""
+pass2_body = "Create id-orders, save its principal id and client id, and grant it Storage Blob Data Contributor on the storage account. Success: the role table shows the identity on that account."
 command = "az identity create -n id-orders -g $RG\naz identity show -n id-orders -g $RG -o json\n$PRINCIPAL_ID = (az identity show -n id-orders -g $RG --query principalId -o tsv).Trim()\n$CLIENT_ID = (az identity show -n id-orders -g $RG --query clientId -o tsv).Trim()\n\naz role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal `\n  --role \"Storage Blob Data Contributor\" --scope $ST_ID\naz role assignment list --scope $ST_ID -o table"
 hint = "az identity create, save principalId and clientId, role assignment with ServicePrincipal"
 check = "identity_exists:rg-p1-identity:id-orders"
 look_for = ["principalId", "clientId", "role assignment on $ST_ID"]
 
+[[steps.help]]
+cmd = "az identity create -n id-orders -g $RG"
+what = "Creates a user-assigned managed identity named id-orders in the identity group."
+why = "This identity can be attached to a VM later. It is a standalone Azure resource, not a password stored on the VM."
+
+[[steps.help]]
+cmd = "az identity show -n id-orders -g $RG -o json"
+what = "Prints the identity resource as JSON, including principalId and clientId."
+why = "You need both ids. Mixing them up is a common later failure."
+
+[[steps.help]]
+cmd = "$PRINCIPAL_ID = (az identity show -n id-orders -g $RG --query principalId -o tsv).Trim()"
+what = "Saves the identity's principal id, which is the Entra object id of its service principal."
+why = "RBAC assignments target this object id."
+
+[[steps.help]]
+cmd = "$CLIENT_ID = (az identity show -n id-orders -g $RG --query clientId -o tsv).Trim()"
+what = "Saves the identity's client id."
+why = "Lesson 1.5 passes this client id to IMDS so the VM requests a token for id-orders."
+
+[[steps.help]]
+cmd = "az role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+what = "Grants Storage Blob Data Contributor to the identity's service principal on this storage account."
+why = "Azure CLI docs recommend --assignee-object-id with --assignee-principal-type to avoid Microsoft Graph lookup delays. A managed identity is a service principal in Entra."
+
+[[steps.help]]
+cmd = "az role assignment list --scope $ST_ID -o table"
+what = "Lists role assignments on the storage account."
+why = "You should see both your user from Lesson 1.3 and id-orders."
+
 [[steps]]
 kind = "explain"
 title = "No password in YAML"
 body = "principalId is who RBAC sees. clientId is what the VM or pod asks for. There is still no secret to leak."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+depth = "User-assigned identity lives as its own resource. You can attach the same identity to more than one Azure resource."
 stack = "Workload Identity in Phase 6 is this idea on AKS."
 
 [[steps]]
@@ -35,3 +71,7 @@ title = "Read after the check"
 [[steps.links]]
 label = "What are managed identities"
 url = "https://learn.microsoft.com/entra/identity/managed-identities-azure-resources/overview"
+
+[[steps.links]]
+label = "az identity create"
+url = "https://learn.microsoft.com/cli/azure/identity#az-identity-create"

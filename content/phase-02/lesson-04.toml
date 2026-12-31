@@ -13,39 +13,129 @@ body = """
 You need a baseline. Create storage in rg-p2-network, grant yourself the blob data role, then nslookup the blob hostname from the laptop and from the VM.
 
 Both lookups should still return a public IP. Lesson 2.6 is when those answers split.
+
+Creating a storage account does not automatically give you blob data access. Owner and Contributor manage the account. Storage Blob Data Contributor is the data role. --auth-mode login uses your Microsoft Entra token.
+
+Success: the storage account exists in rg-p2-network, container demo exists, and both nslookup answers are public IPs.
 """
-pass2_body = "Create storage, grant yourself the data role, nslookup from the laptop and from the VM. Both should still be public for now. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "See the public DNS answer before you hide the account. Write the commands from memory."
+pass2_body = "Create a storage account in rg-p2-network, grant yourself the blob data role, then look up the blob hostname from the laptop and from vm-test. Success: both lookups still return a public IP, and container demo exists."
+pass3_body = "Create the Phase 2 storage account, grant blob data access, and record the public DNS answer from the laptop and from the VM. Success: both answers are public before the private endpoint exists."
 
 [[steps]]
 kind = "lab"
 title = "Create storage and grant the blob role"
-body = "Save $ST and $ST_ID. The role is the same Storage Blob Data Contributor from Phase 3."
+body = """
+This step creates the storage account and then grants you permission to use blob data.
+
+Save $ST and $ST_ID. The account name must be globally unique, lowercase letters and numbers. Standard_LRS is the cheap redundancy SKU from Phase 0. --allow-blob-public-access false blocks anonymous blob reads. Public network access is still on at this point: the blob hostname still has a public endpoint.
+
+$ST_ID is the ARM id of the account. $ME is your signed-in user object id. The role assignment Storage Blob Data Contributor is scoped to that account. Role assignments can take a few minutes to apply. If the next container create fails with AuthorizationPermissionMismatch, wait and retry.
+"""
+pass2_body = "Create a uniquely named storage account in rg-p2-network, save its resource id, and grant your signed-in user the blob data contributor role on that account. Success: the account exists in the Phase 2 group."
 command = "$ST = \"stlazarop2$(Get-Random -Maximum 99999)\"\naz storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --allow-blob-public-access false --tags owner=lazaro phase=2\n$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()\n$ME = (az ad signed-in-user show --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
 hint = "Create storage, save $ST_ID, grant blob role"
 check = "storage_in_group:rg-p2-network"
 look_for = ["storage account name"]
 
+[[steps.help]]
+cmd = "$ST = \"stlazarop2$(Get-Random -Maximum 99999)\""
+what = "Builds a unique storage account name and stores it in $ST."
+why = "Storage account names are global. A random suffix avoids a name collision. Later commands read $ST."
+
+[[steps.help]]
+cmd = "az storage account create -n $ST -g $RG -l $LOCATION --sku Standard_LRS --allow-blob-public-access false --tags owner=lazaro phase=2"
+what = "Creates the storage account in rg-p2-network in $LOCATION with LRS, anonymous blob access off, and Phase 2 tags."
+why = "This is the account the private endpoint will later hide. Public network access is still enabled so you can record the public DNS baseline."
+
+[[steps.help]]
+cmd = "$ST_ID = (az storage account show -n $ST -g $RG --query id -o tsv).Trim()"
+what = "Reads the storage account and saves its ARM resource id in $ST_ID."
+why = "The role assignment and the later private endpoint both need that full resource id."
+
+[[steps.help]]
+cmd = "$ME = (az ad signed-in-user show --query id -o tsv).Trim()"
+what = "Reads the signed-in Microsoft Entra user and saves the object id in $ME."
+why = "The role assignment needs a principal id. Use this object id, not your email address."
+
+[[steps.help]]
+cmd = "az role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+what = "Assigns Storage Blob Data Contributor to your user on this storage account."
+why = "Account Owner does not automatically grant blob data access. The next container create uses --auth-mode login, which needs this data role."
+
 [[steps]]
 kind = "lab"
 title = "Laptop nslookup and container demo"
-body = "Write down the IP from nslookup. It should be a public address, not 10.10.x. That public IP belongs to the storage service, not to your VNet. Right now the blob hostname is a public DNS name that points at that public endpoint."
-pass2_body = "nslookup the blob hostname on the laptop, write the public IP, then create container demo with --auth-mode login."
+body = """
+This step records the public DNS answer on the laptop, then creates a blob container with your login.
+
+Write down the IP from nslookup. It should be a public address, not 10.10.x. That public IP belongs to the storage service. Right now the blob hostname is a public DNS name that points at that public endpoint.
+
+az storage container create --auth-mode login uses your Microsoft Entra token. If it fails with a permission error, the role assignment from the previous step may still be propagating.
+"""
+pass2_body = "Look up the blob hostname on the laptop, write down the public IP, then create container demo with your signed-in identity. Success: the lookup returns a public IP, not a 10.10 address, and the container exists."
 command = "nslookup \"$ST.blob.core.windows.net\"\naz storage container create --account-name $ST -n demo --auth-mode login"
 hint = "nslookup the blob hostname, then create container demo with --auth-mode login"
 check = "storage_in_group:rg-p2-network"
 look_for = ["public IP from nslookup"]
 
+[[steps.help]]
+cmd = "nslookup \"$ST.blob.core.windows.net\""
+what = "Asks DNS for the blob hostname of this storage account and prints the answer."
+why = "This is the laptop baseline. The IP should be public. Lesson 2.6 will compare this answer with the VM answer."
+
+[[steps.help]]
+cmd = "az storage container create --account-name $ST -n demo --auth-mode login"
+what = "Creates blob container demo on the storage account using Microsoft Entra login."
+why = "Lesson 2.6 lists blobs in this container. Identity is already required, even while the network path is still public."
+
 [[steps]]
 kind = "look"
 title = "VM lookup is still public"
-body = "SSH to the VM and run this. Replace the storage account name. Write down the IP. You will compare it after the private endpoint."
+body = """
+This step runs on vm-test, not in PowerShell.
+
+SSH to the VM and run nslookup. Replace the storage account name with the value of $ST. Write down the IP. It should match the laptop public IP from the previous step.
+
+The VM can still reach public DNS and the public storage endpoint because the Standard public IP is an explicit outbound path. Private DNS is not linked yet, so the VM has no reason to answer 10.10.2.x.
+"""
+pass2_body = "On vm-test, look up the blob hostname and write down the IP. Success: the VM still sees the same public IP as the laptop."
 command = "nslookup <storage-account>.blob.core.windows.net"
 check = "self"
 look_for = ["same public IP as the laptop"]
+
+[[steps.help]]
+cmd = "nslookup <storage-account>.blob.core.windows.net"
+what = "On the VM, asks DNS for the blob hostname. Replace the placeholder with the real storage account name."
+why = "This is the VM baseline. Before the private endpoint and private DNS zone, the VM should also receive a public IP."
 
 [[steps]]
 kind = "explain"
 title = "Public path first"
 body = "You cannot see the DNS split until you have a baseline. Right now laptop and VM both see a public IP. The VM reaches that public endpoint because it still has outbound internet through its public IP. Identity is already required: --auth-mode login. Network path and identity are two different doors."
 depth = "A public storage endpoint is reachable from the internet unless you later close it. Private Link does not replace RBAC. Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+stack = "document-service will later call the same blob hostname. After Lesson 2.6, that name must resolve privately inside the VNet, and the app still needs a data role."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages. You already created the storage account, granted the data role, and recorded the public DNS answers."
+
+[[steps.links]]
+label = "Authorize access to blobs by using Microsoft Entra ID"
+url = "https://learn.microsoft.com/azure/storage/blobs/authorize-access-azure-active-directory"
+
+[[steps.links]]
+label = "Authorize blob data operations with Azure CLI"
+url = "https://learn.microsoft.com/azure/storage/blobs/authorize-data-operations-cli"
+
+[[steps.links]]
+label = "Firewall rules and network access for Azure Storage"
+url = "https://learn.microsoft.com/azure/storage/common/storage-network-security"
+
+[[steps.links]]
+label = "Use private endpoints for Azure Storage"
+url = "https://learn.microsoft.com/azure/storage/common/storage-private-endpoints"
+
+[[steps.links]]
+label = "az storage account create"
+url = "https://learn.microsoft.com/cli/azure/storage/account#az-storage-account-create"

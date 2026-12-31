@@ -9,18 +9,56 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create azure-learn with workload identity federation, acr-connection, and order-service-kv"
-pass2_body = "Create azure-learn with workload identity federation, acr-connection, and order-service-kv. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create azure-learn with workload identity federation, acr-connection, and order-service-kv. Write the commands from memory."
+body = """
+A service connection is how a pipeline authenticates to Azure or to a registry. This lesson creates three project resources and stores no client secret in YAML:
+- Azure Resource Manager connection azure-learn with workload identity federation
+- Docker Registry connection acr-connection to the Phase 5 ACR
+- Variable group order-service-kv linked to Key Vault
+
+Grant the azure-learn identity Azure Kubernetes Service Cluster User Role on aks-learn, and Azure Kubernetes Service RBAC Cluster Admin if the cluster uses Entra RBAC, so Lesson 7.5 can deploy.
+
+Success: azure-learn uses federation, acr-connection points at your registry, and order-service-kv is linked to Key Vault.
+"""
+pass2_body = "Create Azure Resource Manager service connection azure-learn with workload identity federation, grant that identity deploy access on aks-learn, create Docker Registry connection acr-connection, and link variable group order-service-kv to Key Vault. Success: the pipeline can reach Azure, ACR, and vault secrets with no client secret stored in YAML."
+pass3_body = "Create federated service connection azure-learn, registry connection acr-connection, and Key Vault variable group order-service-kv."
 
 [[steps]]
 kind = "lab"
 title = "Project settings > Service connections"
-body = "1. Azure Resource Manager connection azure-learn with workload identity federation.\n2. Grant that identity Azure Kubernetes Service Cluster User Role, and RBAC Cluster Admin if Entra RBAC is enabled, on aks-learn.\n3. Docker Registry connection acr-connection to your ACR.\n4. Variable group order-service-kv linked to Key Vault."
+body = """
+The portal is the lab. In Project settings > Service connections:
+
+1. Create Azure Resource Manager connection azure-learn with workload identity federation.
+2. Grant that identity Azure Kubernetes Service Cluster User Role, and RBAC Cluster Admin if Entra RBAC is enabled, on aks-learn.
+3. Create Docker Registry connection acr-connection to your ACR.
+4. Under Pipelines > Library, create variable group order-service-kv and link secrets from your Key Vault.
+
+Workload identity federation lets the pipeline get a token. The connection does not store a client secret.
+"""
+pass2_body = "In the Azure DevOps project, create federated connection azure-learn, grant it AKS deploy roles, create acr-connection, and link order-service-kv to Key Vault. Success: the three names exist and azure-learn shows workload identity federation."
 check = "self"
 look_for = ["workload identity federation", "no client secret"]
 
 [[steps]]
 kind = "explain"
 title = "No client secret in the connection"
-body = "Federation is the pipeline version of Workload Identity. The pipeline gets a token. YAML does not hold a password."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Federation is the pipeline version of Workload Identity. The pipeline gets a token. YAML does not hold a password. Variable group order-service-kv reads secrets from Key Vault at run time."
+depth = "Authorize the pipeline to use the service connection and the variable group. A YAML reference alone is not enough for a secret group."
+stack = "Lesson 7.4 Docker@2 uses acr-connection. Lesson 7.5 KubernetesManifest uses azure-learn."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Azure Resource Manager service connection"
+url = "https://learn.microsoft.com/azure/devops/pipelines/library/connect-to-azure"
+
+[[steps.links]]
+label = "Manage service connections"
+url = "https://learn.microsoft.com/azure/devops/pipelines/library/service-endpoints"
+
+[[steps.links]]
+label = "Manage variable groups"
+url = "https://learn.microsoft.com/azure/devops/pipelines/library/variable-groups"

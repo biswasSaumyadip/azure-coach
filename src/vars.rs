@@ -405,6 +405,7 @@ mod tests {
                 title: "lab".into(),
                 body: String::new(),
                 command: "$RG = \"rg-p2-network\"\n$MYIP = (Invoke-RestMethod https://api.ipify.org)\n$_.name".into(),
+                help: Vec::new(),
                 hint: String::new(),
                 look_for: Vec::new(),
                 check: String::new(),
@@ -415,6 +416,7 @@ mod tests {
                 question: String::new(),
                 pass2_body: String::new(),
                 pass3_body: String::new(),
+                intentional_fail: false,
                 links: Vec::new(),
             }],
         };

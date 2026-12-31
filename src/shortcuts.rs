@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     Back,
+    Forward,
     Learn,
     Quiz,
     Notes,
@@ -29,8 +30,9 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 19] = [
+    pub const ALL: [Action; 20] = [
         Action::Back,
+        Action::Forward,
         Action::Learn,
         Action::Quiz,
         Action::Notes,
@@ -54,6 +56,7 @@ impl Action {
     pub fn label(self) -> &'static str {
         match self {
             Action::Back => "Back",
+            Action::Forward => "Forward",
             Action::Learn => "Open Learn",
             Action::Quiz => "Open Quiz",
             Action::Notes => "Open Notes",
@@ -78,6 +81,7 @@ impl Action {
     pub fn group(self) -> &'static str {
         match self {
             Action::Back
+            | Action::Forward
             | Action::Learn
             | Action::Quiz
             | Action::Notes
@@ -273,6 +277,7 @@ pub fn chord_from_event(key: Key, modifiers: Modifiers) -> Option<Chord> {
 fn default_chord(action: Action) -> Chord {
     match action {
         Action::Back => Chord::new(false, false, true, Key::ArrowLeft),
+        Action::Forward => Chord::new(false, false, true, Key::ArrowRight),
         Action::Learn => Chord::new(true, false, false, Key::Num1),
         Action::Quiz => Chord::new(true, false, false, Key::Num2),
         Action::Notes => Chord::new(true, false, false, Key::Num3),
@@ -340,6 +345,7 @@ fn key_name(key: Key) -> &'static str {
 fn pretty_key(key: &str) -> &str {
     match key {
         "ArrowLeft" => "Left",
+        "ArrowRight" => "Right",
         "Comma" => ",",
         "OpenBracket" => "[",
         "CloseBracket" => "]",

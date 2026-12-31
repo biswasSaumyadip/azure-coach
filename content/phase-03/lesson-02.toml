@@ -9,35 +9,97 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Turn on retention, delete hello.txt, find the deleted entry, upload again"
-pass2_body = "Turn on retention, delete hello.txt, find the deleted entry, upload again. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Turn on retention, delete hello.txt, find the deleted entry, upload again. Write the commands from memory."
+body = """
+Lesson 3.1 uploaded hello.txt with your identity. This lesson turns on blob delete retention and versioning on the same storage account, then deletes the blob on purpose.
+
+Azure objects: the Phase 3 storage account, blob service properties, blob hello.txt in container documents.
+
+Redundancy from Phase 0, such as LRS, keeps copies against hardware or site failure. Delete retention is backup against a mistaken delete. Those are different protections.
+
+Success: the live list hides hello.txt, the deleted list still shows it, and you upload hello.txt again so later lessons have the blob.
+"""
+pass2_body = "Turn on blob delete retention and versioning on the Phase 3 storage account, delete hello.txt, find the deleted entry, then upload the blob again. Success: you can see the deleted blob and restore a live hello.txt."
+pass3_body = "Enable delete retention on the storage account, delete hello.txt, list the deleted blob, and upload it again. Success: you can explain retention as backup against a mistaken delete."
 
 [[steps]]
 kind = "lab"
 title = "Retention, delete, list deleted"
+body = """
+This step turns on blob delete retention for 7 days and blob versioning, then deletes hello.txt and lists deleted blobs.
+
+Soft-deleted blobs stay hidden unless you ask to include them. --include d asks the list to show deleted entries. Keep --auth-mode login so the delete uses your Entra token.
+
+Keep $ST and $RG from Lesson 3.1 in this PowerShell window.
+"""
+pass2_body = "Enable 7-day blob delete retention and versioning on the storage account, delete hello.txt with your identity, and list deleted blobs. Success: the deleted hello.txt entry is visible."
 command = "az storage account blob-service-properties update --account-name $ST -g $RG `\n  --enable-delete-retention true --delete-retention-days 7 --enable-versioning true\n\naz storage blob delete --account-name $ST -c documents -n hello.txt --auth-mode login\naz storage blob list --account-name $ST -c documents --auth-mode login --include d -o table"
 hint = "Enable delete retention and versioning, delete the blob, list with --include d"
 check = "self"
 look_for = ["deleted hello.txt with --include d"]
 
+[[steps.help]]
+cmd = "az storage account blob-service-properties update --account-name $ST -g $RG --enable-delete-retention true --delete-retention-days 7 --enable-versioning true"
+what = "Turns on blob delete retention for 7 days and turns on blob versioning for the storage account."
+why = "Retention keeps a deleted blob recoverable for the retention window. Versioning keeps earlier copies when a blob is overwritten. Both are in-account data protection, separate from LRS copies."
+
+[[steps.help]]
+cmd = "az storage blob delete --account-name $ST -c documents -n hello.txt --auth-mode login"
+what = "Deletes blob hello.txt from container documents using your Entra login."
+why = "With retention on, this marks the blob soft-deleted. It does not immediately destroy the data."
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c documents --auth-mode login --include d -o table"
+what = "Lists blobs in documents and includes deleted entries."
+why = "A normal list hides soft-deleted blobs. Including deleted entries is how you prove retention kept hello.txt."
+
 [[steps]]
 kind = "break"
 title = "The blob is gone from the live list"
-body = "The first list should hide hello.txt. The second list should show the deleted entry. Then upload hello.txt again."
+body = """
+The first list should hide hello.txt. The second list should show the deleted entry. Then upload hello.txt again so Lesson 3.3 can download it.
+
+This is the mistaken-delete case. If retention were off, the first delete would be permanent for that blob.
+"""
+pass2_body = "List live blobs, list deleted blobs, then upload hello.txt again. Success: the live list first hides hello.txt, the deleted list shows it, and the blob is live again after the upload."
 command = "az storage blob list --account-name $ST -c documents --auth-mode login -o table\naz storage blob list --account-name $ST -c documents --auth-mode login --include d -o table\naz storage blob upload --account-name $ST -c documents -n hello.txt -f hello.txt --auth-mode login\n"
 check = "self"
-question = "What would happen to a mistaken delete if retention were off?"
+question = "If blob delete retention were off, what would happen to hello.txt after the mistaken delete, and would a normal blob list still be able to recover it?"
 look_for = ["live list hides hello.txt", "deleted list shows it"]
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c documents --auth-mode login -o table"
+what = "Lists live blobs in documents."
+why = "After the delete, hello.txt should be missing from this live list."
+
+[[steps.help]]
+cmd = "az storage blob list --account-name $ST -c documents --auth-mode login --include d -o table"
+what = "Lists blobs again and includes deleted entries."
+why = "The deleted hello.txt row is the retention evidence."
+
+[[steps.help]]
+cmd = "az storage blob upload --account-name $ST -c documents -n hello.txt -f hello.txt --auth-mode login"
+what = "Uploads hello.txt again with your Entra login."
+why = "Later SAS and document-service labs need a live hello.txt. Uploading again puts a current blob back in documents."
 
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "Delete retention keeps the blob after a mistaken delete. Versioning keeps older copies. Both cost a little storage."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Delete retention keeps the blob after a mistaken delete for the retention period. During that window you can restore the soft-deleted blob. Versioning keeps older copies when a blob is overwritten. Both cost a little storage. LRS, ZRS, and GRS still only protect against hardware and site failure. They do not undo a delete you asked Azure to perform."
+depth = "Blob soft delete is backup against accidental delete or overwrite. Storage redundancy is copies against infrastructure failure. A production document store usually wants both."
+stack = "If document-service deletes the wrong file and retention is off, the file is gone even though the storage account is still LRS and healthy."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Soft delete for blobs"
+url = "https://learn.microsoft.com/azure/storage/blobs/soft-delete-blob-overview"
+
+[[steps.links]]
+label = "Blob versioning"
+url = "https://learn.microsoft.com/azure/storage/blobs/versioning-overview"
 
 [[steps.links]]
 label = "Authorize blob access with Entra ID"

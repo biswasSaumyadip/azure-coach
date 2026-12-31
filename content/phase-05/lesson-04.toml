@@ -9,51 +9,149 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Roll out 0.1.1, undo, then cause ImagePullBackOff, OOMKilled, and a failed readiness probe"
-body = "Do one change at a time. After each failure, read describe, logs, or events, then restore the working YAML before the next break."
-pass2_body = "Roll out 0.1.1, undo, then cause ImagePullBackOff, OOMKilled, and a failed readiness probe. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Roll out 0.1.1, undo, then cause ImagePullBackOff, OOMKilled, and a failed readiness probe. Write the commands from memory."
+body = """
+Do one change at a time. After each failure, read describe, logs, or events, then restore the working YAML before the next break.
+
+Kubernetes objects: Deployment order-service, its pods, ReplicaSets, Service endpoints, and events.
+
+Success: you have seen all three failures and restored the working Deployment.
+"""
+pass2_body = "Roll order-service to a new image tag, undo that rollout, then cause a missing image, a too-small memory limit, and a failed readiness probe. Success: you can name which check showed each failure."
+pass3_body = "Roll the order-service Deployment forward and back, then cause ImagePullBackOff, OOMKilled, and a failed readiness probe. Success: you restored the working Deployment after each break."
 
 [[steps]]
 kind = "lab"
 title = "Roll forward and back"
-body = "set image changes the tag. rollout status waits. rollout undo puts the previous ReplicaSet back."
+body = """
+Change the Deployment image tag, wait for the rollout, then undo it. Kubernetes keeps the previous ReplicaSet, so undo can put 0.1.0 back.
+
+You need a local 0.1.1 image, or this step shows ImagePullBackOff instead of a successful roll. For kind, load the 0.1.1 image before you change the tag.
+"""
+pass2_body = "Change the order-service image tag, wait for the rollout, then undo it. Success: you see the new tag, then the previous ReplicaSet restored."
 command = "kubectl set image deployment/order-service order-service=order-service:0.1.1\nkubectl rollout status deployment/order-service\nkubectl rollout undo deployment/order-service"
 hint = "set image, rollout status, rollout undo"
 check = "self"
 look_for = ["0.1.1 then undo"]
 
+[[steps.help]]
+cmd = "kubectl set image deployment/order-service order-service=order-service:0.1.1"
+what = "Updates the order-service container image on the Deployment to tag 0.1.1."
+why = "This starts a rolling update. Kubernetes creates a new ReplicaSet for the new image."
+
+[[steps.help]]
+cmd = "kubectl rollout status deployment/order-service"
+what = "Waits until the Deployment rollout finishes or fails."
+why = "You see whether the new pods became ready before you undo."
+
+[[steps.help]]
+cmd = "kubectl rollout undo deployment/order-service"
+what = "Rolls the Deployment back to the previous ReplicaSet."
+why = "Undo is the recovery path after a bad image. The previous working tag returns."
+
 [[steps]]
 kind = "break"
 title = "ImagePullBackOff"
-body = "Point the Deployment at a tag that does not exist. The pod cannot start. describe and events name the missing image. Then restore order-service:0.1.0."
+body = """
+Point the Deployment at a tag that does not exist. The pod cannot start. describe and events name the missing image. Then restore order-service:0.1.0.
+
+ImagePullBackOff means the kubelet could not get the image. The app process never started.
+"""
+pass2_body = "Point order-service at a missing image tag, then describe the pod and list events. Success: you see ImagePullBackOff and the missing image name."
 command = "# 1. ImagePullBackOff\nkubectl set image deployment/order-service order-service=order-service:does-not-exist\nkubectl describe pod -l app=order-service\nkubectl get events"
 hint = "Set a missing image tag, describe the pod, get events, then restore 0.1.0"
 check = "self"
-question = "What did describe say was missing: the image, the memory, or the probe path?"
+intentional_fail = true
+question = "When the pod showed ImagePullBackOff, what did describe say was missing: the image, the memory limit, or the probe path?"
 look_for = ["ImagePullBackOff"]
+
+[[steps.help]]
+cmd = "# 1. ImagePullBackOff"
+what = "A comment that marks the first break. The shell ignores it."
+why = "The comment keeps the three breaks labeled in the lesson command."
+
+[[steps.help]]
+cmd = "kubectl set image deployment/order-service order-service=order-service:does-not-exist"
+what = "Sets the Deployment image to a tag that is not on the node or in a registry."
+why = "The kubelet cannot start the container. The pod status becomes ImagePullBackOff."
+
+[[steps.help]]
+cmd = "kubectl describe pod -l app=order-service"
+what = "Prints pod details and recent events for pods labeled app=order-service."
+why = "describe names the image pull error. That is the first debug command for this failure."
+
+[[steps.help]]
+cmd = "kubectl get events"
+what = "Lists recent cluster events in the namespace."
+why = "Events often repeat the pull failure even if you have not opened describe."
 
 [[steps]]
 kind = "break"
 title = "OOMKilled"
-body = "Set the memory limit to 32Mi, apply, and wait for a restart. logs --previous shows the container that was killed. Then restore the 512Mi limit."
+body = """
+Set the memory limit to 32Mi, apply, and wait for a restart. logs --previous shows the container that was killed. Then restore the 512Mi limit.
+
+The JVM dies because the container limit is 32Mi, even if the laptop still has free RAM. Restore the working YAML before the next break.
+"""
+pass2_body = "Lower the order-service memory limit until the container is killed, then read the previous container logs. Success: you see OOMKilled or CrashLoop, then restore the original limit."
 command = "# 2. OOMKilled: set memory limit to 32Mi on the Deployment, apply, then:\nkubectl logs -l app=order-service --previous"
 hint = "Set memory limit to 32Mi, apply, then kubectl logs --previous. Restore the limit after."
 check = "self"
-question = "Why did the JVM die even though the laptop still had free RAM?"
+intentional_fail = true
+question = "Why did the JVM die after the memory limit was set to 32Mi, even though the laptop still had free RAM?"
 look_for = ["OOMKilled or CrashLoop"]
+
+[[steps.help]]
+cmd = "# 2. OOMKilled: set memory limit to 32Mi on the Deployment, apply, then:"
+what = "A comment that tells you to lower the container memory limit to 32Mi and apply the Deployment before reading logs."
+why = "Kubernetes enforces the container limit. The host's free RAM does not raise that limit."
+
+[[steps.help]]
+cmd = "kubectl logs -l app=order-service --previous"
+what = "Prints logs from the previous container instance of the matching pods."
+why = "After OOMKilled, the current container may have restarted. Previous logs show the instance that died."
 
 [[steps]]
 kind = "break"
 title = "Failed readiness"
-body = "Point readinessProbe at /nope and apply. The pod can stay Running while the Service endpoints go empty. Then restore the real probe path."
+body = """
+Point readinessProbe at /nope and apply. The pod can stay Running while the Service endpoints go empty. Then restore the real probe path.
+
+Running is not the same as Ready. A Service sends traffic only to ready pods.
+"""
+pass2_body = "Point the readiness probe at a missing path, then list pods and endpoints. Success: the pod can stay Running while the Service has no ready endpoints."
 command = "# 3. Failed readiness: point readinessProbe path at /nope, apply, then:\nkubectl get pods,endpoints"
 hint = "Break the readiness path, then kubectl get pods,endpoints. Restore the probe after."
 check = "self"
-question = "Which failure leaves the pod Running, and why does the Service still send no traffic?"
+intentional_fail = true
+question = "Which of the three failures can leave the pod Running, and why does the Service still send no traffic?"
 look_for = ["probe failure"]
+
+[[steps.help]]
+cmd = "# 3. Failed readiness: point readinessProbe path at /nope, apply, then:"
+what = "A comment that tells you to change the readiness HTTP path to /nope and apply the YAML."
+why = "The probe fails. Kubernetes marks the pod not ready. The process can still be running."
+
+[[steps.help]]
+cmd = "kubectl get pods,endpoints"
+what = "Lists pods and Service endpoints."
+why = "You should see the pod Running and the order-service endpoints empty or not ready. That is why traffic stops."
 
 [[steps]]
 kind = "explain"
 title = "These three errors will come back on AKS"
-body = "ImagePullBackOff is registry or tag. OOMKilled is memory. Failed readiness is the probe path. describe, logs --previous, events."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "ImagePullBackOff is registry or tag. OOMKilled is memory. Failed readiness is the probe path. Debug with describe, previous logs, and events. Restore the working YAML after each break so the next failure is isolated."
+depth = "Running is not the same as Ready. A Service sends traffic only to ready pods."
+stack = "The same three failures appear on AKS after Phase 6."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Kubernetes core concepts for AKS"
+url = "https://learn.microsoft.com/azure/aks/concepts-clusters-workloads"
+
+[[steps.links]]
+label = "Deploy an AKS cluster using Azure CLI"
+url = "https://learn.microsoft.com/azure/aks/learn/quick-kubernetes-deploy-cli"

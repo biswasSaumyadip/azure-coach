@@ -9,29 +9,87 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Agent on all three services, one trace on the application map"
-pass2_body = "Agent on all three services, one trace on the application map. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Agent on all three services, one trace on the application map. Write the commands from memory."
+body = """
+The Application Insights Java agent instruments a JVM with no code change. Each service needs:
+- the agent jar on the image
+- APPLICATIONINSIGHTS_CONNECTION_STRING from $AI_CONN
+- a distinct cloud role name: api-gateway, order-service, or document-service
+
+OTEL_SERVICE_NAME or APPLICATIONINSIGHTS_ROLE_NAME sets that name.
+
+Success: one request through the gateway shows all three services on the Application Insights application map.
+"""
+pass2_body = "Add the Application Insights Java agent to api-gateway, order-service, and document-service, give each service its own role name, rebuild, push, deploy, and send one request through the gateway. Success: the application map shows all three services on one trace."
+pass3_body = "Attach the Java agent to all three services and confirm one gateway request appears as one application map trace."
 
 [[steps]]
 kind = "lab"
 title = "Dockerfile agent and env"
-body = "Download applicationinsights-agent-3.x.x.jar. COPY it. Add -javaagent to JAVA_TOOL_OPTIONS. Set APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME (or APPLICATIONINSIGHTS_ROLE_NAME) to api-gateway, order-service, document-service. Rebuild, push, deploy."
-command = "COPY applicationinsights-agent.jar /app/applicationinsights-agent.jar\nENV JAVA_TOOL_OPTIONS=\"-XX:MaxRAMPercentage=75 -javaagent:/app/applicationinsights-agent.jar\""
+body = """
+Download applicationinsights-agent-3.x.x.jar from the official Application Insights Java releases. COPY it into the image. Add -javaagent to JAVA_TOOL_OPTIONS so the JVM loads the agent at start.
+
+Set APPLICATIONINSIGHTS_CONNECTION_STRING to $AI_CONN. Set OTEL_SERVICE_NAME or APPLICATIONINSIGHTS_ROLE_NAME to api-gateway, order-service, or document-service. Rebuild, push to ACR, and deploy. If every service shares one name, the application map collapses them into one node.
+"""
+pass2_body = "Put the Java agent in each image, set the Application Insights connection string, and give each service a distinct role name. Success: rebuilt pods start with the agent and the three role names."
+command = """
+COPY applicationinsights-agent.jar /app/applicationinsights-agent.jar
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -javaagent:/app/applicationinsights-agent.jar"
+"""
 hint = "Agent jar in the image, connection string and role name per service"
 check = "self"
 look_for = ["javaagent", "OTEL_SERVICE_NAME or role name"]
 
+[[steps.help]]
+cmd = "COPY applicationinsights-agent.jar /app/applicationinsights-agent.jar"
+what = "Copies the Application Insights Java agent jar into the image at /app/applicationinsights-agent.jar."
+why = "The JVM can load only a file that exists in the image. Download the 3.x agent and name the file to match this COPY."
+
+[[steps.help]]
+cmd = "ENV JAVA_TOOL_OPTIONS=\"-XX:MaxRAMPercentage=75 -javaagent:/app/applicationinsights-agent.jar\""
+what = "Sets JVM options for every Java start: heap at 75 percent of container memory, and the Application Insights agent."
+why = "JAVA_TOOL_OPTIONS is read automatically. -javaagent attaches autoinstrumentation with no Spring code change. Keep MaxRAMPercentage from the Phase 5 image."
+
 [[steps]]
 kind = "look"
 title = "Application map"
-body = "Send one request through the gateway. Then open Application Insights > Application map. The map should show all three services on one trace."
-command = "curl.exe -i http://<gateway-ip>/api/orders"
+body = """
+Send one request through the gateway. Then open Application Insights resource appi-learn, Application map.
+
+Replace <gateway-ip> with the Gateway ADDRESS from Lesson 6.3. curl.exe is the real curl program on Windows PowerShell. The map should show api-gateway, order-service, and document-service on one trace after a few minutes.
+"""
+pass2_body = "Call /api/orders through the gateway, then open the Application Insights application map. Success: the map shows api-gateway, order-service, and document-service."
+command = """
+curl.exe -i http://<gateway-ip>/api/orders
+"""
 hint = "Call /api/orders through the gateway, then open the application map"
 check = "self"
 look_for = ["api-gateway", "order-service", "document-service"]
 
+[[steps.help]]
+cmd = "curl.exe -i http://<gateway-ip>/api/orders"
+what = "Sends an HTTP GET to /api/orders on the public gateway and prints response headers plus body."
+why = "The request creates the trace. Replace <gateway-ip> with the Lesson 6.3 Gateway ADDRESS. On Windows, curl.exe avoids the PowerShell curl alias."
+
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "The Java agent turns each service into a named node on the application map. One request should show all three."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "The Java agent turns each service into a named node on the application map. One request should show all three. Distinct role names are required when several services send telemetry to the same Application Insights resource."
+depth = "APPLICATIONINSIGHTS_CONNECTION_STRING tells the agent which resource receives telemetry. Sampling can hide some requests if volume is high."
+stack = "This is how you follow one client call from api-gateway to order-service and document-service."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Enable OpenTelemetry for Java applications"
+url = "https://learn.microsoft.com/azure/azure-monitor/app/java-in-process-agent"
+
+[[steps.links]]
+label = "Java agent configuration options"
+url = "https://learn.microsoft.com/azure/azure-monitor/app/java-standalone-config"
+
+[[steps.links]]
+label = "Application map"
+url = "https://learn.microsoft.com/azure/azure-monitor/app/app-map"

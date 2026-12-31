@@ -12,6 +12,8 @@ title = "Apply the Deployment and Service, port-forward, hit health"
 body = """
 This lesson is local Kubernetes, not Azure. You run the image from 5.1 on kind or another local cluster.
 
+Kubernetes objects: Deployment order-service, Pod with label app=order-service, ClusterIP Service order-service.
+
 Two objects:
 - Deployment: keeps one order-service pod running, with memory limits and health probes
 - Service: a stable name, order-service, that finds pods with label app=order-service
@@ -19,9 +21,11 @@ Two objects:
 The YAML looks long because it is two objects in one file. Read the walkthrough, then save the file.
 
 For kind: kind load docker-image order-service:0.1.0
+
+Success: the pod is Running, and http://localhost:8080/actuator/health responds through port-forward.
 """
-pass2_body = "Practice Kubernetes locally. For kind: kind load docker-image order-service:0.1.0. Save the YAML as k8s/order-service.yaml, then apply it. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Apply the Deployment and Service, port-forward, hit health. Write the commands from memory."
+pass2_body = "Load the local image into the cluster if needed, apply the order-service Deployment and Service, then port-forward and open health. Success: the pod is Running and health responds on localhost."
+pass3_body = "Run order-service on a local cluster with a Deployment, probes, memory limits, and a Service. Success: health responds through port-forward."
 
 [[steps]]
 kind = "explain"
@@ -33,28 +37,133 @@ body = """
 4. probes: readiness hits /actuator/health/readiness. If that fails, the Service sends no traffic. liveness hits /actuator/health/liveness. If that fails, Kubernetes restarts the container.
 
 The Service has no public IP. port-forward is how your laptop reaches it.
+
+Microsoft Learn AKS material uses the same objects: a Deployment, a Service, kubectl apply, and kubectl get.
 """
 
 [[steps]]
 kind = "lab"
 title = "Save the Deployment and Service YAML"
-body = "Save this as k8s/order-service.yaml. The --- line separates the Deployment from the Service."
+body = """
+Save this as k8s/order-service.yaml. The --- line separates the Deployment from the Service.
+
+A Deployment keeps the desired replica count. A Service gives a stable DNS name and ClusterIP. imagePullPolicy IfNotPresent uses the local image from Lesson 5.1. For kind, load that image into the cluster before apply.
+"""
+pass2_body = "Save the order-service Deployment and Service YAML. Success: the file includes a readiness probe and a memory limit."
 command = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: order-service\nspec:\n  replicas: 1\n  selector:\n    matchLabels: { app: order-service }\n  template:\n    metadata:\n      labels: { app: order-service }\n    spec:\n      containers:\n        - name: order-service\n          image: order-service:0.1.0\n          imagePullPolicy: IfNotPresent\n          ports: [{ containerPort: 8080 }]\n          resources:\n            requests: { memory: \"256Mi\", cpu: \"100m\" }\n            limits: { memory: \"512Mi\", cpu: \"500m\" }\n          readinessProbe:\n            httpGet: { path: /actuator/health/readiness, port: 8080 }\n            periodSeconds: 5\n          livenessProbe:\n            httpGet: { path: /actuator/health/liveness, port: 8080 }\n            periodSeconds: 10\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: order-service\nspec:\n  selector: { app: order-service }\n  ports: [{ port: 8080, targetPort: 8080 }]\n"
 hint = "Save as k8s/order-service.yaml"
 check = "self"
 look_for = ["readinessProbe", "memory limit"]
 
+[[steps.help]]
+cmd = "apiVersion: apps/v1 / kind: Deployment / metadata.name: order-service"
+what = "Declares a Deployment named order-service."
+why = "The Deployment is the controller. If the pod dies, it creates a replacement."
+
+[[steps.help]]
+cmd = "replicas: 1"
+what = "Asks the Deployment to keep one pod running."
+why = "This lab is one replica. Later replica count times Hikari pool size still has to fit MySQL max_connections."
+
+[[steps.help]]
+cmd = "selector.matchLabels app: order-service"
+what = "Tells the Deployment which pods it owns: pods labeled app=order-service."
+why = "The selector must match the pod template labels, or the Deployment owns nothing."
+
+[[steps.help]]
+cmd = "template.metadata.labels app: order-service"
+what = "Labels each new pod app=order-service."
+why = "The Service uses the same label to find backends."
+
+[[steps.help]]
+cmd = "image: order-service:0.1.0"
+what = "Runs the local image tag from Lesson 5.1."
+why = "This lesson is local. AKS later uses the ACR image name instead."
+
+[[steps.help]]
+cmd = "imagePullPolicy: IfNotPresent"
+what = "Pulls the image only if the node does not already have it."
+why = "The local cluster should use the image you built, not try to pull from a registry yet."
+
+[[steps.help]]
+cmd = "ports containerPort: 8080"
+what = "Documents that the container listens on 8080."
+why = "Probes and the Service both target this port."
+
+[[steps.help]]
+cmd = "resources requests memory 256Mi cpu 100m"
+what = "Requests 256Mi of memory and 100 millicores of CPU for scheduling."
+why = "The scheduler places the pod on a node that can satisfy the request."
+
+[[steps.help]]
+cmd = "resources limits memory 512Mi cpu 500m"
+what = "Limits the container to 512Mi of memory and 500 millicores of CPU."
+why = "The kubelet OOM-kills a container that exceeds the memory limit. Lesson 5.4 lowers this on purpose."
+
+[[steps.help]]
+cmd = "readinessProbe httpGet path /actuator/health/readiness port 8080 periodSeconds 5"
+what = "Checks readiness every 5 seconds on the Actuator readiness path."
+why = "If readiness fails, the pod can stay Running while the Service sends it no traffic."
+
+[[steps.help]]
+cmd = "livenessProbe httpGet path /actuator/health/liveness port 8080 periodSeconds 10"
+what = "Checks liveness every 10 seconds on the Actuator liveness path."
+why = "If liveness fails, Kubernetes restarts the container."
+
+[[steps.help]]
+cmd = "kind: Service / name order-service / selector app: order-service / port 8080 targetPort 8080"
+what = "Declares a ClusterIP Service named order-service that sends port 8080 to pods with that label."
+why = "The Service name is stable DNS inside the cluster. port-forward targets this Service."
+
 [[steps]]
 kind = "lab"
 title = "Apply and port-forward"
-body = "apply creates the objects. get pods,svc shows Running and the ClusterIP Service. port-forward holds the terminal open. In a second window, open http://localhost:8080/actuator/health."
+body = """
+apply creates the objects. get pods,svc shows Running and the ClusterIP Service. port-forward holds the terminal open. In a second window, open http://localhost:8080/actuator/health.
+
+Microsoft Learn AKS quickstart deploys with kubectl apply and then checks with kubectl get. If the pod stays ImagePullBackOff, the local image is missing. Build 5.1 again, and for kind load the image into the cluster.
+"""
+pass2_body = "Apply the YAML, list pods and services, and port-forward the order-service Service. Success: the pod is Running and health responds on localhost:8080."
 command = "kubectl apply -f k8s/order-service.yaml\nkubectl get pods,svc\nkubectl port-forward svc/order-service 8080:8080"
 hint = "kubectl apply, get pods,svc, port-forward"
 check = "self"
 look_for = ["pod Running", "health on localhost:8080"]
 
+[[steps.help]]
+cmd = "kubectl apply -f k8s/order-service.yaml"
+what = "Creates or updates the Deployment and Service from the YAML file."
+why = "apply is how this course sends desired state to Kubernetes. Microsoft Learn uses the same command on AKS."
+
+[[steps.help]]
+cmd = "kubectl get pods,svc"
+what = "Lists pods and Services in the current namespace."
+why = "You confirm the pod is Running and the Service exists before you forward traffic."
+
+[[steps.help]]
+cmd = "kubectl port-forward svc/order-service 8080:8080"
+what = "Forwards laptop port 8080 to the order-service Service port 8080."
+why = "The Service has no public IP. Port-forward is the laptop path for this local lab."
+
 [[steps]]
 kind = "explain"
 title = "Deployment, probes, Service"
-body = "Readiness decides if the Service sends traffic. Liveness decides if the container is restarted. Requests and limits are how the scheduler and OOM killer see the JVM."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Readiness decides if the Service sends traffic. Liveness decides if the container is restarted. Requests and limits are how the scheduler and OOM killer see the JVM. A Running pod can still receive no traffic if readiness fails. Lesson 5.4 proves that."
+depth = "A pod is the running container group. A Deployment owns replica count and rollouts. A Service is stable DNS in front of matching pods."
+stack = "AKS uses the same Deployment, probe, and Service objects."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Deploy an AKS cluster using Azure CLI"
+url = "https://learn.microsoft.com/azure/aks/learn/quick-kubernetes-deploy-cli"
+
+[[steps.links]]
+label = "Kubernetes core concepts for AKS"
+url = "https://learn.microsoft.com/azure/aks/concepts-clusters-workloads"
+
+[[steps.links]]
+label = "Deploy Spring Boot application to AKS"
+url = "https://learn.microsoft.com/azure/developer/java/spring-framework/deploy-spring-boot-java-app-on-kubernetes"

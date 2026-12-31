@@ -9,48 +9,77 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Find the regions this subscription actually allows"
-body = "Click Next for each command. First list every region with az account list-locations. Then run the policy query that prints the regions this subscription allows for real resources. Then set $LOCATION = \"centralindia\"."
-pass2_body = "Click Next for each command. First list every region with az account list-locations. Then run the policy query that prints the regions this subscription allows for real resources. Then set $LOCATION = \"centralindia\". Fill the flags yourself. Open Hint only if you stall."
+body = "List every Azure region name, then read the student Policy list of regions that real resources may use. Save centralindia in $LOCATION. Success: you can name both lists, and $LOCATION holds a region from the policy list."
+pass2_body = "Find every region name Azure CLI can list, then find the regions this subscription allows for resources. Save the lab region in a PowerShell variable. Success: you know why a long region list is not the list you deploy to."
 pass3_body = "Discover allowed resource regions on this student subscription and set $LOCATION."
 
 [[steps]]
 kind = "lab"
 title = "List every region name"
-body = "You will see a long list. That list is a trap on a student subscription."
+body = "This command asks Azure for every region name the CLI knows. On a student subscription that long list is a trap: many of those names can hold a resource group, and still refuse storage, Key Vault, MySQL, or AKS."
+pass2_body = "List every Azure region name. Success: you see names such as southindia, eastus, and centralindia, and you do not treat that list as permission to deploy resources."
 command = "az account list-locations --query \"[].name\" -o tsv"
 hint = "az account list-locations with a --query for names"
 check = "self"
 look_for = ["southindia", "eastus", "centralindia"]
 
+[[steps.help]]
+cmd = "az account list-locations --query \"[].name\" -o tsv"
+what = "Lists Azure locations and prints only the name of each one, one per line."
+why = "You need to see that Azure offers many regions. The next step shows which of those this subscription actually allows for resources."
+
 [[steps]]
 kind = "lab"
 title = "Ask policy what resources may use"
-body = "A resource group can live in many regions. Storage, Key Vault, MySQL and AKS can only go in the student policy list."
+body = "Azure Policy is a rule on a scope. This subscription has an assignment named Allowed resource deployment regions. The command reads that assignment and prints the allowed region list. Resources such as storage must use a name from this list."
+pass2_body = "Read the student Policy assignment that lists allowed resource regions. Success: the output includes centralindia and the other student regions, and you can say that this list is stricter than az account list-locations."
 command = "az policy assignment list --query \"[?displayName=='Allowed resource deployment regions'].parameters.listOfAllowedLocations.value\" -o tsv"
 hint = "az policy assignment list, filter the Allowed resource deployment regions assignment"
 check = "policy_regions"
 fail_hint = "If the query is empty, you may be on the wrong subscription. Run az account show."
 look_for = ["centralindia", "eastasia", "indiasouthcentral", "koreacentral", "malaysiawest"]
 
+[[steps.help]]
+cmd = "az policy assignment list --query \"[?displayName=='Allowed resource deployment regions'].parameters.listOfAllowedLocations.value\" -o tsv"
+what = "Lists Policy assignments on the subscription, keeps the allowed-regions assignment, and prints its allowed location values."
+why = "That assignment is why -l eastus later fails even though eastus appears in list-locations. Policy, not the CLI region catalog, decides where resources may go."
+
 [[steps]]
 kind = "lab"
 title = "Set $LOCATION"
-body = "Never pass the word LOCATION. In PowerShell it must be a variable."
+body = "PowerShell stores the lab region in a variable. Later commands pass -l $LOCATION. The bare word LOCATION is not a region."
+pass2_body = "Save centralindia in the PowerShell location variable used by later labs. Success: printing that variable shows centralindia."
 command = "$LOCATION = \"centralindia\""
 hint = "$LOCATION = \"centralindia\""
 check = "self"
 fail_hint = "If you typed LOCATION=centralindia, that is bash. PowerShell needs $LOCATION."
 look_for = ["centralindia"]
 
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\""
+what = "Creates a PowerShell variable named LOCATION and stores the region name centralindia."
+why = "Every later create command in this window can pass -l $LOCATION. If you close PowerShell, the variable is gone and you must set it again."
+
 [[steps]]
 kind = "break"
 title = "The LOCATION trap"
-body = "Print $LOCATION. Later labs must pass -l $LOCATION. The bare word LOCATION is a region name Azure does not have."
+body = "Print $LOCATION so you can see the stored region. The commented lines are the trap: passing the word LOCATION as a region name. Azure has no region called LOCATION."
+pass2_body = "Print the saved location variable. Success: it prints centralindia. You should also be able to say why -l LOCATION would fail."
 command = "$LOCATION\n# Later, this is the trap:\n# az storage account create -n sttrap -g $RG -l LOCATION --sku Standard_LRS"
 hint = "Print $LOCATION. Never pass the word LOCATION as the region."
 check = "self"
-question = "What is the difference between a region that can hold a resource group and a region that can hold a storage account on this subscription?"
+question = "On this subscription, why can a region hold a resource group and still be forbidden for a storage account?"
 look_for = ["centralindia printed from $LOCATION"]
+
+[[steps.help]]
+cmd = "$LOCATION"
+what = "Prints the value stored in the PowerShell variable."
+why = "You confirm the variable is set before later labs depend on it."
+
+[[steps.help]]
+cmd = "# az storage account create -n sttrap -g $RG -l LOCATION --sku Standard_LRS"
+what = "A commented example of the mistake. PowerShell does not run a line that starts with #."
+why = "If you ran it, Azure would look for a region named LOCATION and fail. The real flag must be -l $LOCATION."
 
 [[steps]]
 kind = "explain"
@@ -58,3 +87,11 @@ title = "Two region lists"
 body = "az account list-locations shows many regions. Those work for the group only. Resources must be in the student policy list. Use centralindia unless a later SKU is missing there."
 depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
 stack = "AKS, MySQL, Key Vault and storage in later phases all inherit this $LOCATION."
+
+[[steps.links]]
+label = "az account list-locations"
+url = "https://learn.microsoft.com/cli/azure/account#az-account-list-locations"
+
+[[steps.links]]
+label = "What is Azure Policy"
+url = "https://learn.microsoft.com/azure/governance/policy/overview"

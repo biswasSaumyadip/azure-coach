@@ -9,36 +9,70 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create rg-p0-basics and read its id"
-body = "A resource group is a folder for resources that share a lifecycle. Create it, tag it, then prove the id contains your subscription and the group name."
-pass2_body = "A resource group is a folder for resources that share a lifecycle. Create it, tag it, then prove the id contains your subscription and the group name. Fill the flags yourself. Open Hint only if you stall."
+body = "Create the Phase 0 resource group in $LOCATION, tag it, then read its Azure Resource Manager id. Success: the group exists, and the id path contains your subscription id and rg-p0-basics."
+pass2_body = "Create the Phase 0 resource group in the saved lab region, tag it, list groups, and read the group id. Success: the id contains the subscription and rg-p0-basics."
 pass3_body = "Create the Phase 0 resource group in $LOCATION with the roadmap tags, then inspect its ARM id."
 
 [[steps]]
 kind = "lab"
 title = "Create and show the group"
-body = "Keep one PowerShell window so $LOCATION and $RG stay alive."
+body = "A resource group is the folder that later resources live in. This step names the group, creates it in $LOCATION, then shows the live object. Keep this PowerShell window open so $RG and $LOCATION stay set."
+pass2_body = "Create rg-p0-basics in the lab region with the course tags, then show the group. Success: Azure returns the group in centralindia."
 command = "$RG = \"rg-p0-basics\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=0\naz group show -n $RG -o json"
 hint = "Set $RG, az group create with location and tags, then az group show"
 check = "group_exists:rg-p0-basics"
 fail_hint = "If create failed, check $LOCATION is centralindia and you are logged in."
 look_for = ["rg-p0-basics", "centralindia", "owner"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-p0-basics\""
+what = "Saves the resource group name in a PowerShell variable."
+why = "Later commands in this window can say -g $RG instead of retyping the name."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=0"
+what = "Creates the resource group. -n is the name. -l is the region. --tags adds owner and phase labels."
+why = "Every Phase 0 resource will live in this group. Tags help leftover scan find course resources later."
+
+[[steps.help]]
+cmd = "az group show -n $RG -o json"
+what = "Reads the group back from Azure as JSON."
+why = "Create can succeed and still be worth reading: you confirm location, tags, and the ARM id."
+
 [[steps]]
 kind = "lab"
 title = "List groups, then filter by tag"
+body = "List every resource group in the subscription, then ask CLI to keep only groups whose phase tag is 0. This is the same --query habit from Lesson 0.1, now on groups."
+pass2_body = "List resource groups, then list only the groups tagged as phase 0. Success: rg-p0-basics appears in the filtered table."
 command = "az group list -o table\naz group list --query \"[?tags.phase=='0'].{name:name, location:location}\" -o table"
 hint = "az group list, then --query on tags.phase"
 check = "group_exists:rg-p0-basics"
 look_for = ["phase 0 group in the filtered table"]
 
+[[steps.help]]
+cmd = "az group list -o table"
+what = "Lists every resource group in the current subscription as a table."
+why = "You see the group in the subscription, not only in the create output."
+
+[[steps.help]]
+cmd = "az group list --query \"[?tags.phase=='0'].{name:name, location:location}\" -o table"
+what = "Lists groups again, keeps those with tags.phase equal to 0, and prints name and location."
+why = "Tags are how you find course groups when the subscription has leftovers from other labs."
+
 [[steps]]
 kind = "look"
 title = "Read the ARM id"
-body = "Run az group show -n $RG --query id -o tsv. The path contains your subscription ID and rg-p0-basics."
+body = "Read only the id of the group. An ARM id is the full path Azure uses: subscription, resource group, and resource name. Later role assignments and private endpoints need ids like this."
+pass2_body = "Print the ARM id of rg-p0-basics. Success: the path contains /subscriptions/ and rg-p0-basics."
 command = "az group show -n $RG --query id -o tsv"
 hint = "az group show --query id"
 check = "group_exists:rg-p0-basics"
 look_for = ["/subscriptions/", "rg-p0-basics"]
+
+[[steps.help]]
+cmd = "az group show -n $RG --query id -o tsv"
+what = "Shows the group and prints only the id, as plain text."
+why = "tsv is one raw value, easy to copy. The id proves the group sits in your subscription."
 
 [[steps]]
 kind = "explain"
@@ -54,3 +88,7 @@ title = "Read after the check"
 [[steps.links]]
 label = "What is Azure Resource Manager"
 url = "https://learn.microsoft.com/azure/azure-resource-manager/management/overview"
+
+[[steps.links]]
+label = "az group create"
+url = "https://learn.microsoft.com/cli/azure/group#az-group-create"

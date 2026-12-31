@@ -9,37 +9,93 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Delete and recover a secret, then delete and recover the vault"
-pass2_body = "Delete and recover a secret, then delete and recover the vault. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Delete and recover a secret, then delete and recover the vault. Write the commands from memory."
+body = """
+Soft delete keeps a deleted secret or vault recoverable for a retention period. The default is 90 days. You cannot reuse a deleted vault name until that vault is recovered or purged.
+
+Azure objects: secret db-password, Key Vault $KV, and the deleted-vault list for the subscription.
+
+Success: db-password is recovered and readable, the vault appears in the deleted list, and recover brings the vault back so Lesson 3.6 can use it.
+"""
+pass2_body = "Delete and recover secret db-password, then delete and recover the Phase 3 Key Vault. Success: the secret is readable again and the vault is restored for the next lesson."
+pass3_body = "Soft-delete and recover the database password secret, then soft-delete and recover the vault. Success: you can explain why a deleted vault name cannot be reused immediately."
 
 [[steps]]
 kind = "lab"
 title = "Secret soft-delete"
+body = """
+This step deletes db-password, lists deleted secrets, recovers the secret, and reads the current value again.
+
+After delete, get operations fail until recover. list-deleted shows the secret in the deleted state. Recover undoes the delete. Purge would be the permanent second step, and this lab does not purge.
+
+Keep $KV from Lesson 3.4.
+"""
+pass2_body = "Delete db-password, list deleted secrets, recover the secret, and read its current value. Success: the deleted secret is listed and the recovered value is readable."
 command = "az keyvault secret delete --vault-name $KV -n db-password\naz keyvault secret list-deleted --vault-name $KV -o table\naz keyvault secret recover --vault-name $KV -n db-password\naz keyvault secret show --vault-name $KV -n db-password --query value -o tsv"
 hint = "secret delete, list-deleted, recover, show"
 check = "self"
 look_for = ["deleted db-password"]
 
+[[steps.help]]
+cmd = "az keyvault secret delete --vault-name $KV -n db-password"
+what = "Deletes secret db-password, which places it in the soft-deleted state."
+why = "Soft delete is the first of two steps required for permanent deletion. The secret is recoverable until purge or retention expiry."
+
+[[steps.help]]
+cmd = "az keyvault secret list-deleted --vault-name $KV -o table"
+what = "Lists secrets in the vault that are currently soft-deleted."
+why = "A normal secret list hides deleted secrets. This list is how you find db-password after the delete."
+
+[[steps.help]]
+cmd = "az keyvault secret recover --vault-name $KV -n db-password"
+what = "Recovers the soft-deleted db-password secret."
+why = "Recover undoes the delete so later App Configuration and Spring labs can still read the password."
+
+[[steps.help]]
+cmd = "az keyvault secret show --vault-name $KV -n db-password --query value -o tsv"
+what = "Reads the current db-password value after recovery."
+why = "A successful show proves the secret is usable again, not only listed."
+
 [[steps]]
 kind = "break"
 title = "Vault soft-delete"
-body = "Delete the vault, list deleted vaults, recover it immediately so Lesson 3.6 can use it. Recreating the same name fails while the deleted vault is retained."
+body = """
+Delete the vault, list deleted vaults, recover it immediately so Lesson 3.6 can use it.
+
+When a vault is soft-deleted, its DNS name stays reserved. Recreating the same name fails while the deleted vault is retained. Recover restores the vault. Role assignments on the vault are not restored by recover and may need to be created again if a later secret command fails.
+"""
+pass2_body = "Delete the Phase 3 vault, list deleted vaults, then recover the vault. Success: the vault appears in the deleted list and recover succeeds."
 command = "az keyvault delete -n $KV -g $RG\naz keyvault list-deleted -o table\naz keyvault recover -n $KV"
 hint = "keyvault delete, list-deleted, recover"
 check = "self"
-question = "Why does re-creating a deleted vault name fail?"
+question = "After you delete a Key Vault, why does creating a new vault with the same name fail until the deleted vault is recovered or purged?"
 look_for = ["vault in list-deleted", "recover succeeds"]
+
+[[steps.help]]
+cmd = "az keyvault delete -n $KV -g $RG"
+what = "Deletes the Key Vault resource from rg-p3-data."
+why = "With soft delete on, the vault moves to a deleted state instead of disappearing immediately. The name stays reserved."
+
+[[steps.help]]
+cmd = "az keyvault list-deleted -o table"
+what = "Lists soft-deleted vaults in the subscription."
+why = "You should see $KV in this list. That deleted vault is why the name cannot be reused yet."
+
+[[steps.help]]
+cmd = "az keyvault recover -n $KV"
+what = "Recovers the soft-deleted vault named $KV."
+why = "Lesson 3.6 still needs this vault. Recover is required because delete did not purge it."
 
 [[steps]]
 kind = "explain"
 title = "Soft delete is why names stick"
-body = "Purge is a separate, delayed action. Recover if you still need the vault."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
-stack = "A pipeline that deletes and recreates a vault with the same name will fail until purge."
+body = "When you create a vault, soft delete is on by default and cannot be turned off. A deleted vault or secret stays recoverable for 7 to 90 days, 90 by default. Purge is a separate, delayed or privileged action. Recover if you still need the vault. Recreating the same vault name fails until the deleted vault is recovered, purged, or the retention period ends."
+depth = "Soft delete protects against accidental or malicious delete. Purge protection, if enabled, blocks purge until retention ends. This lab recovers immediately so later lessons can continue."
+stack = "A pipeline that deletes and recreates a vault with the same name will fail until purge or retention expiry."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "Soft delete"

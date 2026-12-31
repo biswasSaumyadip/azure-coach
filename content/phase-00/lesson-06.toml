@@ -9,8 +9,8 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Find remaining credit and list leftovers"
-body = "Use the portal to look. Use the CLI to list. A forgotten AKS cluster can burn the $100 credit."
-pass2_body = "Use the portal to look. Use the CLI to list. A forgotten AKS cluster can burn the $100 credit. Fill the flags yourself. Open Hint only if you stall."
+body = "Look up remaining student credit in the portal, then list every resource group and resource with CLI. Success: you know where credit lives, and you can see what is still running."
+pass2_body = "Find remaining Azure for Students credit, then list leftover groups and resources. Success: you can name what still exists and where you would check cost."
 pass3_body = "Find remaining student credit, list every group and resource, and set a budget or a weekly reminder."
 
 [[steps]]
@@ -23,10 +23,22 @@ look_for = ["remaining credit", "cost by resource group"]
 [[steps]]
 kind = "lab"
 title = "CLI leftover list"
+body = "These two read-only commands list every group and every resource in the subscription. Use them after a lab, and at the weekend, so a forgotten VM or AKS cluster does not burn the credit."
+pass2_body = "List every resource group and every resource in the subscription. Success: you can see names, types, and which group each resource belongs to."
 command = "az group list --query \"[].{name:name, location:location}\" -o table\naz resource list --query \"[].{name:name, type:type, rg:resourceGroup}\" -o table"
 hint = "az group list and az resource list with --query"
 check = "leftovers"
 look_for = ["group names", "resource types"]
+
+[[steps.help]]
+cmd = "az group list --query \"[].{name:name, location:location}\" -o table"
+what = "Lists every resource group and prints name and location."
+why = "A leftover group is the first sign that a lab was not torn down."
+
+[[steps.help]]
+cmd = "az resource list --query \"[].{name:name, type:type, rg:resourceGroup}\" -o table"
+what = "Lists every resource in the subscription and prints name, type, and resource group."
+why = "Cost follows resources such as VMs, disks, and public IPs. The type column tells you what is still running."
 
 [[steps]]
 kind = "explain"
@@ -42,3 +54,7 @@ title = "Read after the check"
 [[steps.links]]
 label = "Create and manage budgets"
 url = "https://learn.microsoft.com/azure/cost-management-billing/costs/tutorial-acm-create-budgets"
+
+[[steps.links]]
+label = "az resource list"
+url = "https://learn.microsoft.com/cli/azure/resource#az-resource-list"

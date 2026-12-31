@@ -9,39 +9,131 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create ordersdb, turn on slow_query_log, connect with SSL, then fail without SSL"
-pass2_body = "Create ordersdb, turn on slow_query_log, connect with SSL, then fail without SSL. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create ordersdb, turn on slow_query_log, connect with SSL, then fail without SSL. Write the commands from memory."
+body = """
+The Flexible Server is the host. ordersdb is the database order-service will use. TLS is required by default.
+
+Azure objects: database ordersdb, server parameters max_connections and slow_query_log, and a TLS MySQL connection from your laptop.
+
+Success: ordersdb exists, slow_query_log is ON, a TLS login can create and read table ping, and a connection with SSL disabled is refused.
+"""
+pass2_body = "Create database ordersdb, read max_connections, turn on slow_query_log, connect with TLS, then try the same login with SSL disabled. Success: the TLS session works and the cleartext session fails."
+pass3_body = "Create ordersdb on the Flexible Server, change a server parameter, prove TLS login, and prove a non-TLS login is refused. Success: table ping has a row and you know why Azure requires encrypted transport."
 
 [[steps]]
 kind = "lab"
 title = "Database and parameters"
+body = """
+This step creates database ordersdb, reads max_connections, and turns slow_query_log ON.
+
+max_connections is the ceiling for client connections. Later, Hikari pool size times replica count must stay under it. slow_query_log records slow statements so you can inspect them later.
+
+Keep $RG and $SERVER from Lesson 4.1. The server must be started.
+"""
+pass2_body = "Create ordersdb on the Flexible Server, read max_connections, and turn slow query logging on. Success: ordersdb exists and slow_query_log is ON."
 command = "az mysql flexible-server db create -g $RG -s $SERVER -d ordersdb\naz mysql flexible-server parameter show -g $RG -s $SERVER -n max_connections --query value\naz mysql flexible-server parameter set -g $RG -s $SERVER -n slow_query_log --value ON"
 hint = "db create ordersdb, show max_connections, set slow_query_log ON"
 check = "mysql_in_group:rg-p4-mysql"
 look_for = ["ordersdb", "slow_query_log ON"]
 
+[[steps.help]]
+cmd = "az mysql flexible-server db create -g $RG -s $SERVER -d ordersdb"
+what = "Creates database ordersdb on the Flexible Server."
+why = "The server is the host. order-service connects to a database name, not only to the server."
+
+[[steps.help]]
+cmd = "az mysql flexible-server parameter show -g $RG -s $SERVER -n max_connections --query value"
+what = "Reads the current max_connections server parameter and prints only the value."
+why = "That number is the connection ceiling. Write it down for the weekend Hikari comparison."
+
+[[steps.help]]
+cmd = "az mysql flexible-server parameter set -g $RG -s $SERVER -n slow_query_log --value ON"
+what = "Sets the slow_query_log server parameter to ON."
+why = "This is a live parameter change on the managed server. You did not edit a my.cnf file on a VM."
+
 [[steps]]
 kind = "lab"
 title = "Connect with TLS"
-body = "Use Workbench, DBeaver, or mysql CLI. Host is <server>.mysql.database.azure.com, user lazaroadmin, SSL required."
+body = """
+Use Workbench, DBeaver, or mysql CLI. Host is <server>.mysql.database.azure.com, user lazaroadmin, SSL required.
+
+Replace <server> with $SERVER. --ssl-mode=REQUIRED asks the client to use TLS. Azure Database for MySQL Flexible Server enforces require_secure_transport by default.
+
+After login, select ordersdb, read require_secure_transport and max_connections, create table ping, insert one row, and select it.
+"""
+pass2_body = "Connect to the Flexible Server with TLS required, then create and read table ping in ordersdb. Success: the ping row is visible and require_secure_transport is on."
 command = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED\n\nUSE ordersdb;\nSELECT @@require_secure_transport, @@max_connections;\nCREATE TABLE ping (id INT PRIMARY KEY);\nINSERT INTO ping VALUES (1);\nSELECT * FROM ping;"
 hint = "Connect with SSL required, then run the ping SQL"
 check = "self"
 fail_hint = "Use --ssl-mode=REQUIRED and the firewall rule for your current public IP."
 look_for = ["require_secure_transport", "ping row"]
 
+[[steps.help]]
+cmd = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED"
+what = "Opens a mysql client session to the Flexible Server FQDN as lazaroadmin, requiring TLS, and prompts for the password."
+why = "The FQDN is the supported host name. TLS is required by the server default. Replace <server> with $SERVER."
+
+[[steps.help]]
+cmd = "USE ordersdb;"
+what = "Selects database ordersdb for the rest of this session."
+why = "Table ping belongs in ordersdb, the database order-service will use."
+
+[[steps.help]]
+cmd = "SELECT @@require_secure_transport, @@max_connections;"
+what = "Reads whether the server requires secure transport, and the current max_connections value."
+why = "You confirm TLS enforcement and the connection ceiling from inside MySQL, not only from Azure CLI."
+
+[[steps.help]]
+cmd = "CREATE TABLE ping (id INT PRIMARY KEY);"
+what = "Creates table ping with integer primary key id."
+why = "Later stop/start and restore labs use this table as the data that must survive or disappear."
+
+[[steps.help]]
+cmd = "INSERT INTO ping VALUES (1);"
+what = "Inserts row id=1 into ping."
+why = "Lesson 4.3 will SELECT this row after stop and start to prove disk survived."
+
+[[steps.help]]
+cmd = "SELECT * FROM ping;"
+what = "Reads every row from ping."
+why = "You should see id=1. That is the live proof the TLS session can write and read."
+
 [[steps]]
 kind = "break"
 title = "SSL disabled must fail"
-body = "In the MySQL client, turn SSL off and connect again. Azure should refuse the connection."
+body = """
+In the MySQL client, turn SSL off and connect again. Azure should refuse the connection.
+
+Microsoft documents that Flexible Server denies unencrypted connections while require_secure_transport is ON. The expected error is that connections using insecure transport are prohibited.
+"""
+pass2_body = "Try the same MySQL login with SSL disabled. Success: Azure refuses the connection."
 command = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=DISABLED"
 hint = "Same host and user, SSL disabled. It should fail."
 check = "self"
-question = "Why does Azure MySQL refuse a cleartext connection?"
+intentional_fail = true
+question = "Why does Azure Database for MySQL Flexible Server refuse a mysql connection that turns SSL/TLS off?"
 look_for = ["connection refused or SSL required"]
+
+[[steps.help]]
+cmd = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=DISABLED"
+what = "Tries the same host and user with TLS turned off on the client."
+why = "The failure is the server enforcing encrypted transport. A successful cleartext login would mean TLS enforcement is off."
 
 [[steps]]
 kind = "explain"
 title = "max_connections is a ceiling"
-body = "Write down max_connections. Later Hikari pool size times replica count must stay under it."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Write down max_connections. Later Hikari pool size times replica count must stay under it. TLS is on by default. require_secure_transport is a server parameter. You can turn enforcement off, but this course leaves it on. The ping table is now the data later lessons will stop, start, and restore."
+depth = "Firewall rules decide who may try to connect. TLS decides whether the bytes on the wire are encrypted. The MySQL password decides who may log in after those two checks."
+stack = "order-service must use sslMode=REQUIRED on the JDBC URL, matching this lab."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Connect with encrypted TLS connections"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/how-to-connect-tls-ssl"
+
+[[steps.links]]
+label = "MySQL Flexible Server overview"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/overview"

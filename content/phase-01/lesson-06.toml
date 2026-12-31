@@ -9,32 +9,60 @@ xp = 25
 [[steps]]
 kind = "mission"
 title = "Optional: group + Reader on the lab group"
-body = "Skip if short on time. Student tenants often block creating a second user or a service principal."
-pass2_body = "Skip if short on time. Student tenants often block creating a second user or a service principal. Fill the flags yourself. Open Hint only if you stall."
+body = "Optional. Create Entra group grp-readers and grant that group Reader on rg-p1-identity. Student tenants often block creating a second user or a service principal. Skip if short on time."
+pass2_body = "Optional: create Entra group grp-readers and grant it Reader on the identity lab group. Success: the group exists, or the tenant blocks the create and you skip."
 pass3_body = "Optional: group + Reader on the lab group. Write the commands from memory."
 
 [[steps]]
 kind = "lab"
 title = "Group and Reader"
+body = "Create an Entra security group, save its object id, then grant Reader on the lab resource group id. Reader can see resources. It cannot change them. Creating a second user is often blocked; the comments in the command show the portal path if you do it."
+pass2_body = "Create grp-readers and assign Reader on rg-p1-identity. Success: the role assignment exists, or the tenant blocks group create."
 command = "az ad group create --display-name grp-readers --mail-nickname grp-readers\n$GROUP = (az ad group show --group grp-readers --query id -o tsv).Trim()\n# Create the user in the portal: Entra ID > Users > New user. Copy the object ID.\n# az ad group member add --group grp-readers --member-id <user-object-id>\n$RG_ID = (az group show -n $RG --query id -o tsv).Trim()\naz role assignment create --assignee-object-id $GROUP --assignee-principal-type Group `\n  --role Reader --scope $RG_ID"
 hint = "Create grp-readers, assign Reader on the resource group id"
 check = "self"
 look_for = ["grp-readers"]
 
+[[steps.help]]
+cmd = "az ad group create --display-name grp-readers --mail-nickname grp-readers"
+what = "Creates a Microsoft Entra group named grp-readers."
+why = "A group is an assignee. You can grant one role to the group instead of to each user."
+
+[[steps.help]]
+cmd = "$GROUP = (az ad group show --group grp-readers --query id -o tsv).Trim()"
+what = "Reads the group and saves its object id."
+why = "The role assignment uses that object id as the assignee."
+
+[[steps.help]]
+cmd = "$RG_ID = (az group show -n $RG --query id -o tsv).Trim()"
+what = "Saves the full resource id of rg-p1-identity."
+why = "Reader on the resource group is a narrower scope than Reader on the subscription."
+
+[[steps.help]]
+cmd = "az role assignment create --assignee-object-id $GROUP --assignee-principal-type Group --role Reader --scope $RG_ID"
+what = "Grants the Entra group the Reader role on the lab resource group."
+why = "Microsoft Learn: Reader can view resources and cannot change them. principal-type Group avoids a Graph lookup delay."
+
 [[steps]]
 kind = "lab"
 title = "Optional service principal"
-body = "Often blocked on student tenants. Skip if it fails."
+body = "Create a service principal named sp-lazaro-learn with Reader on the lab group. Student tenants often block this. Skip if it fails. A service principal is an app identity, not a person."
+pass2_body = "Optional: create service principal sp-lazaro-learn with Reader on the lab group. Success: the CLI prints appId, or the tenant blocks the create."
 command = "az ad sp create-for-rbac -n sp-lazaro-learn --role Reader --scopes $RG_ID"
 hint = "Only if the tenant allows creating a service principal"
 check = "self"
 look_for = ["appId", "Reader on the group"]
 
+[[steps.help]]
+cmd = "az ad sp create-for-rbac -n sp-lazaro-learn --role Reader --scopes $RG_ID"
+what = "Creates an app registration and service principal, then assigns Reader on the lab resource group."
+why = "This is a second non-human identity. The output includes a secret. Do not commit that secret. Managed identity in Lesson 1.4 avoids storing that secret."
+
 [[steps]]
 kind = "explain"
 title = "What just happened"
 body = "Reader can see the group. It cannot change resources. A second identity is how you prove scope."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+depth = "Users, groups, and service principals can all be RBAC assignees. The role and the scope still decide what they can do."
 
 [[steps]]
 kind = "read"
@@ -43,3 +71,7 @@ title = "Read if you do this lesson"
 [[steps.links]]
 label = "Application and service principal objects"
 url = "https://learn.microsoft.com/entra/identity-platform/app-objects-and-service-principals"
+
+[[steps.links]]
+label = "Azure built-in roles: Reader"
+url = "https://learn.microsoft.com/azure/role-based-access-control/built-in-roles#reader"

@@ -9,21 +9,72 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Rebuild from an empty subscription"
-body = "Create rg-capstone and reuse rg-shared-acr. Make the script idempotent. Do not copy earlier labs unless you are stuck."
-pass2_body = "Create rg-capstone and reuse rg-shared-acr. Make the script idempotent. Do not copy earlier labs unless you are stuck. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Write and run infra/create.ps1 from memory of the earlier phases."
+body = """
+The capstone rebuilds the stack from memory of earlier phases. Create resource group rg-capstone and reuse the registry in rg-shared-acr.
+
+Write infra/create.ps1 so a second run does not fail. Tag resources. Use centralindia. Recreate AKS cluster aks-capstone, MySQL, Key Vault, storage, and identities.
+
+Success: rg-capstone exists, the script is safe to rerun, and the capstone resources are present without copying earlier labs unless you are stuck.
+"""
+pass2_body = "Create rg-capstone, reuse the shared ACR resource group, and write infra/create.ps1 so a second run succeeds. Success: the group exists and the script rebuilds AKS, MySQL, Key Vault, storage, and identities."
+pass3_body = "Write infra/create.ps1, create rg-capstone, and rebuild aks-capstone plus MySQL, Key Vault, storage, and identities. Success: the group exists and a second run of the script does not fail."
 
 [[steps]]
 kind = "lab"
 title = "Idempotent create"
-body = "The script should be safe to rerun. Tag resources. Use $LOCATION = centralindia. Start with the group, then rebuild AKS, MySQL, Key Vault, storage, and identities from earlier phases."
-command = "$RG = \"rg-capstone\"\n$LOCATION = \"centralindia\"\naz group create -n $RG -l $LOCATION --tags owner=lazaro phase=10\n# Write infra/create.ps1 so a second run does not fail.\n# Reuse rg-shared-acr. Recreate aks-capstone, MySQL, Key Vault, storage, and identities."
+body = """
+The script should be safe to rerun. Creating a group that already exists should not fail the rest of the script. Tag resources. Use $LOCATION = centralindia.
+
+Start with the group, then rebuild AKS cluster aks-capstone, MySQL, Key Vault, storage, and identities from earlier phases. Reuse rg-shared-acr. Do not copy earlier lesson files unless you are stuck.
+"""
+pass2_body = "Create rg-capstone and run infra/create.ps1 twice. Success: the group exists and the second run does not fail."
+command = """
+$RG = "rg-capstone"
+$LOCATION = "centralindia"
+az group create -n $RG -l $LOCATION --tags owner=lazaro phase=10
+# Write infra/create.ps1 so a second run does not fail.
+# Reuse rg-shared-acr. Recreate aks-capstone, MySQL, Key Vault, storage, and identities.
+"""
 hint = "Create rg-capstone, then make create.ps1 safe to rerun"
 check = "group_exists:rg-capstone"
 look_for = ["rg-capstone", "second run does not fail"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-capstone\"; $LOCATION = \"centralindia\""
+what = "Sets the capstone resource group name and the lab region."
+why = "Later capstone commands use rg-capstone. Keep these variables in the same PowerShell window."
+
+[[steps.help]]
+cmd = "az group create -n $RG -l $LOCATION --tags owner=lazaro phase=10"
+what = "Creates resource group rg-capstone in centralindia with course tags."
+why = "The capstone cluster, database, vault, storage, and identities live in this group. az group create is safe to rerun if the group already exists."
+
+[[steps.help]]
+cmd = "# Write infra/create.ps1 so a second run does not fail."
+what = "A comment: put the rebuild steps in infra/create.ps1 and make that script idempotent."
+why = "The check looks for rg-capstone. The lesson goal is a script you can run again without errors."
+
+[[steps.help]]
+cmd = "# Reuse rg-shared-acr. Recreate aks-capstone, MySQL, Key Vault, storage, and identities."
+what = "A comment listing the Azure objects the script must rebuild, while keeping the shared registry group."
+why = "Phase 5 kept ACR for the capstone. The other resources are created again in rg-capstone."
+
 [[steps]]
 kind = "explain"
 title = "Capstone is recall"
-body = "If you need the earlier lessons, that is a signal for Pass 2 or Pass 3, not a reason to skip the rebuild."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "If you need the earlier lessons, that is a signal for Pass 2 or Pass 3, not a reason to skip the rebuild. Idempotent means a second run of create.ps1 does not fail because a resource already exists."
+depth = "Use show-or-create patterns, or create commands that succeed when the resource is already there. Keep resource names the later checks expect: rg-capstone and aks-capstone."
+stack = "The same Spring services from Phases 6-8 run on this rebuilt cluster."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Deploy an AKS cluster using Azure CLI"
+url = "https://learn.microsoft.com/azure/aks/learn/quick-kubernetes-deploy-cli"
+
+[[steps.links]]
+label = "az group create"
+url = "https://learn.microsoft.com/cli/azure/group#az-group-create"

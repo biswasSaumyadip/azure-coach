@@ -9,20 +9,78 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Gateway public, services ClusterIP, least privilege roles, AKS outbound IP on MySQL firewall"
-body = "api-gateway is the only Gateway API target. order-service: MySQL + Flyway, Key Vault Secrets User. document-service: Blob, Storage Blob Data Contributor + Key Vault Secrets User."
-pass2_body = "api-gateway is the only Gateway API target. order-service: MySQL + Flyway, Key Vault Secrets User. document-service: Blob, Storage Blob Data Contributor + Key Vault Secrets User. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Gateway public, services ClusterIP, least privilege roles, AKS outbound IP on MySQL firewall. Write the commands from memory."
+body = """
+api-gateway is the only Gateway API target. order-service and document-service stay ClusterIP.
+
+order-service uses MySQL and Flyway, and its identity gets Key Vault Secrets User.
+document-service uses Blob, and its identity gets Storage Blob Data Contributor plus Key Vault Secrets User.
+
+MySQL public access allows only listed IPs. Add one firewall rule for the aks-capstone outbound public IP.
+
+Success: only the gateway is public, each identity has only the roles that service needs, and MySQL accepts connections from the AKS outbound IP.
+"""
+pass2_body = "Deploy api-gateway as the only public Gateway API target, keep the two services ClusterIP, grant each identity only the roles it needs, and allow the aks-capstone outbound IP on the MySQL firewall. Success: the cluster exists and MySQL has one firewall rule for that outbound IP."
+pass3_body = "Deploy the three services with least privilege and allow the AKS outbound IP on MySQL."
 
 [[steps]]
 kind = "lab"
 title = "MySQL firewall for AKS outbound"
-command = "$OUTBOUND_IP_ID = (az aks show -g rg-capstone -n aks-capstone `\n  --query \"networkProfile.loadBalancerProfile.effectiveOutboundIPs[0].id\" -o tsv).Trim()\n$OUTBOUND_IP = (az network public-ip show --ids $OUTBOUND_IP_ID --query ipAddress -o tsv).Trim()\naz mysql flexible-server firewall-rule create -g rg-capstone -n <server> `\n  --rule-name aks-outbound --start-ip-address $OUTBOUND_IP --end-ip-address $OUTBOUND_IP"
+body = """
+Pods leave the cluster through the AKS load balancer outbound public IP. MySQL with public access rejects every other address.
+
+Read the first effective outbound IP resource id from aks-capstone, resolve that id to an IP address, then create firewall rule aks-outbound for that single address. Replace <server> with the capstone MySQL server name.
+"""
+pass2_body = "Read the aks-capstone outbound public IP and add one MySQL firewall rule for that address. Success: the firewall allows the AKS outbound IP and aks-capstone still exists."
+command = """
+$OUTBOUND_IP_ID = (az aks show -g rg-capstone -n aks-capstone `
+  --query "networkProfile.loadBalancerProfile.effectiveOutboundIPs[0].id" -o tsv).Trim()
+$OUTBOUND_IP = (az network public-ip show --ids $OUTBOUND_IP_ID --query ipAddress -o tsv).Trim()
+az mysql flexible-server firewall-rule create -g rg-capstone -n <server> `
+  --rule-name aks-outbound --start-ip-address $OUTBOUND_IP --end-ip-address $OUTBOUND_IP
+"""
 hint = "Read AKS outbound IP, add one MySQL firewall rule for that IP"
 check = "aks_exists:rg-capstone:aks-capstone"
 look_for = ["one firewall rule for the AKS outbound IP"]
 
+[[steps.help]]
+cmd = "$OUTBOUND_IP_ID = (az aks show -g rg-capstone -n aks-capstone --query \"networkProfile.loadBalancerProfile.effectiveOutboundIPs[0].id\" -o tsv).Trim()"
+what = "Reads aks-capstone and saves the resource id of the first effective outbound public IP."
+why = "The cluster show output stores the outbound IP as a resource id, not as the dotted address MySQL needs."
+
+[[steps.help]]
+cmd = "$OUTBOUND_IP = (az network public-ip show --ids $OUTBOUND_IP_ID --query ipAddress -o tsv).Trim()"
+what = "Reads that public IP resource and saves the IPv4 address in $OUTBOUND_IP."
+why = "The MySQL firewall rule needs the address, not the ARM id."
+
+[[steps.help]]
+cmd = "az mysql flexible-server firewall-rule create -g rg-capstone -n <server> --rule-name aks-outbound --start-ip-address $OUTBOUND_IP --end-ip-address $OUTBOUND_IP"
+what = "Creates MySQL firewall rule aks-outbound that allows only the AKS outbound address. Replace <server> with the Flexible Server name."
+why = "order-service on AKS must reach MySQL. One IP rule is least privilege for public access. Do not open every address on the internet."
+
 [[steps]]
 kind = "explain"
 title = "Least privilege"
-body = "Each identity gets only the roles that service needs. No shared Owner for the pods."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Each identity gets only the roles that service needs. No shared Owner for the pods. api-gateway stays the only public target. The two services stay ClusterIP."
+depth = "Key Vault Secrets User can read secrets. Storage Blob Data Contributor can write blobs. Neither role can manage the vault or the storage account."
+stack = "order-service reads db-password and talks to MySQL. document-service writes blobs. The gateway is the only client door."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Manage MySQL Flexible Server firewall rules"
+url = "https://learn.microsoft.com/azure/mysql/flexible-server/how-to-manage-firewall-cli"
+
+[[steps.links]]
+label = "Outbound connections in AKS"
+url = "https://learn.microsoft.com/azure/aks/outbound-rules-control-egress"
+
+[[steps.links]]
+label = "Use a public standard load balancer in AKS"
+url = "https://learn.microsoft.com/azure/aks/load-balancer-standard"
+
+[[steps.links]]
+label = "Use Microsoft Entra Workload ID with AKS"
+url = "https://learn.microsoft.com/azure/aks/workload-identity-overview"

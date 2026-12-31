@@ -7,13 +7,26 @@ optional = false
 xp = 40
 
 [[steps]]
+kind = "mission"
+title = "Delete the identity lab the same day"
+body = "Delete rg-p1-identity. The VM costs money while it exists. Success: the group is gone. If you created grp-readers or a test user in the optional lesson, delete those too."
+pass2_body = "Delete the Phase 1 identity resource group. Success: rg-p1-identity is gone."
+pass3_body = "Delete rg-p1-identity and confirm the group is gone."
+
+[[steps]]
 kind = "teardown"
 title = "Delete rg-p1-identity the same day"
-body = "The VM costs money while it exists. You run the delete. Also delete the optional test user and grp-readers if you created them."
+body = "Delete the identity group and every resource in it, including the VM, storage account, and managed identity. You run the delete. Azure Coach will not delete resources for you. `--no-wait` returns before Azure finishes; the check waits until the group is missing."
+pass2_body = "Delete rg-p1-identity. Success: the group is gone."
 command = "az group delete -n $RG --yes --no-wait"
 hint = "az group delete -n rg-p1-identity --yes --no-wait"
 check = "group_missing:rg-p1-identity"
 look_for = ["rg-p1-identity gone"]
+
+[[steps.help]]
+cmd = "az group delete -n $RG --yes --no-wait"
+what = "Deletes rg-p1-identity and the resources inside it. --yes skips the confirmation prompt. --no-wait returns immediately."
+why = "The VM and public IP keep using student credit. Deleting the group is the cleanup for this phase."
 
 [[steps]]
 kind = "notes"

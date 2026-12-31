@@ -9,28 +9,75 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Download hello.txt with a 30-minute user delegation SAS"
-pass2_body = "Download hello.txt with a 30-minute user delegation SAS. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Download hello.txt with a 30-minute user delegation SAS. Write the commands from memory."
+body = """
+A shared access signature is a time-limited URL that can read one blob without handing out the account key.
+
+Azure objects: blob hello.txt in container documents, and a user delegation SAS signed with your Entra identity.
+
+Microsoft recommends a user delegation SAS when a SAS is required, because it is signed with Microsoft Entra credentials rather than the storage account key.
+
+Success: hello-from-sas.txt contains hello, and the SAS expires about 30 minutes after you create it.
+"""
+pass2_body = "Create a 30-minute user delegation SAS for hello.txt with your Entra identity, then download the blob with that URL. Success: the downloaded file contains hello."
+pass3_body = "Issue a short-lived user delegation SAS for hello.txt and download the blob. Success: the file contains hello and the URL is signed by your identity, not the account key."
 
 [[steps]]
 kind = "lab"
 title = "Generate SAS and download"
+body = """
+This step builds a UTC expiry 30 minutes from now, asks Azure for a user delegation SAS on hello.txt, downloads that URL, and prints the file.
+
+--as-user asks for a user delegation SAS. --auth-mode login uses your Entra token to request the user delegation key. --permissions r is read only. --full-uri returns the blob URL with the SAS already attached.
+
+Keep $ST set from Lesson 3.1. hello.txt must exist in documents from Lesson 3.2.
+"""
+pass2_body = "Create a 30-minute read-only user delegation SAS for hello.txt, download the blob, and print the file. Success: hello-from-sas.txt contains hello."
 command = "$EXPIRY = (Get-Date).ToUniversalTime().AddMinutes(30).ToString(\"yyyy-MM-ddTHH:mmZ\")\n$SAS = (az storage blob generate-sas --account-name $ST -c documents -n hello.txt `\n  --permissions r --expiry $EXPIRY `\n  --auth-mode login --as-user --full-uri -o tsv).Trim()\nInvoke-WebRequest -Uri $SAS -OutFile hello-from-sas.txt\nGet-Content hello-from-sas.txt"
 hint = "Expiry 30 minutes UTC, generate-sas --auth-mode login --as-user --full-uri, Invoke-WebRequest"
 check = "self"
 look_for = ["hello-from-sas.txt contains hello"]
 
+[[steps.help]]
+cmd = "$EXPIRY = (Get-Date).ToUniversalTime().AddMinutes(30).ToString(\"yyyy-MM-ddTHH:mmZ\")"
+what = "Takes the current UTC time, adds 30 minutes, and formats it as yyyy-MM-ddTHH:mmZ in $EXPIRY."
+why = "A SAS needs an expiry. Azure Storage expects UTC. A short window limits how long a leaked URL stays useful."
+
+[[steps.help]]
+cmd = "az storage blob generate-sas --account-name $ST -c documents -n hello.txt --permissions r --expiry $EXPIRY --auth-mode login --as-user --full-uri -o tsv"
+what = "Creates a read-only user delegation SAS for hello.txt and returns the full blob URI with the SAS attached."
+why = "Login plus as-user signs the SAS with your Entra identity. The account key is not used. Read permission is enough to download."
+
+[[steps.help]]
+cmd = "$SAS = (...).Trim()"
+what = "Saves the trimmed SAS URI in $SAS."
+why = "The download needs a clean URL. Extra whitespace would break the request."
+
+[[steps.help]]
+cmd = "Invoke-WebRequest -Uri $SAS -OutFile hello-from-sas.txt"
+what = "Downloads the SAS URL to a local file named hello-from-sas.txt."
+why = "Anyone who holds a valid SAS can read the blob as that SAS allows. This proves the URL works without Azure CLI login on the download itself."
+
+[[steps.help]]
+cmd = "Get-Content hello-from-sas.txt"
+what = "Prints the downloaded file."
+why = "You should see hello. That is the blob content, fetched with the SAS."
+
 [[steps]]
 kind = "explain"
 title = "Short-lived, user-delegated"
-body = "--as-user means the SAS is signed with your identity, not the account key. When it expires, the URL dies."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "--as-user means the SAS is signed with a user delegation key requested with your Entra identity, not with the account key. When the SAS expires, the URL dies. A user delegation SAS is limited by the user delegation key lifetime, which is at most 7 days. Protect a SAS like a password: anyone who has a valid SAS can use the permissions it grants."
+depth = "Storage Blob Data Contributor includes the permission to generate a user delegation key. A service SAS or account SAS would be signed with the account key, which this course avoids."
 stack = "A download link for a document can be a SAS. The service still never stores the account key."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "User delegation SAS with the CLI"
 url = "https://learn.microsoft.com/azure/storage/blobs/storage-blob-user-delegation-sas-create-cli"
+
+[[steps.links]]
+label = "Grant limited access with SAS"
+url = "https://learn.microsoft.com/azure/storage/common/storage-sas-overview"

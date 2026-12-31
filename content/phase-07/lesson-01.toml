@@ -9,19 +9,44 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Create a DevOps project and the Order platform epic"
-body = "Create a free organization at dev.azure.com. Epic: Order platform. Features: order-service, document-service, api-gateway, CI/CD. Stories in a one-week sprint. Mention #<id> in a commit."
-pass2_body = "Create a free organization at dev.azure.com. Epic: Order platform. Features: order-service, document-service, api-gateway, CI/CD. Stories in a one-week sprint. Mention #<id> in a commit. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create a DevOps project and the Order platform epic. Write the commands from memory."
+body = """
+Azure Boards stores the plan as work items. Create a free organization at dev.azure.com and a project for this course.
+
+Epic: Order platform. Features: order-service, document-service, api-gateway, CI/CD. Stories sit under each feature in a one-week sprint. Mention #<id> in a commit so the work item can link to the change.
+
+Success: the epic, four features, and sprint stories exist, and one commit message contains a story id.
+"""
+pass2_body = "Create an Azure DevOps project, add epic Order platform, add features for the three services and CI/CD, add stories in a one-week sprint, and mention a work item id in a commit. Success: Boards shows that hierarchy and the commit references a story."
+pass3_body = "Create the Order platform epic, its features, and sprint stories, then mention a work item id in a commit."
 
 [[steps]]
 kind = "lab"
 title = "Boards in the browser"
-body = "The portal is the lab here. Create the work items, then make one commit that mentions a story id."
+body = """
+The Azure DevOps portal is the lab here. Open Boards, create the epic, features, and stories, then make one Git commit whose message mentions a story id such as #42.
+
+Work items are Azure DevOps objects, not Azure Resource Manager resources. Keep aks-learn stopped while you work in the browser.
+"""
+pass2_body = "In Azure Boards, create the Order platform work items and make one commit that mentions a story id. Success: the epic and child items are visible, and the commit message contains #<id>."
 check = "self"
 look_for = ["Order platform epic", "work items"]
 
 [[steps]]
 kind = "explain"
 title = "Work items are the plan"
-body = "Later, branch policy can require a linked work item. That is why the commit mentions #<id>."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Later, branch policy can require a linked work item. That is why the commit mentions #<id>. Epics group features. Features group stories that fit in a sprint."
+depth = "A commit mention is not the same as a required linked work item. Lesson 7.2 turns the link into a branch policy."
+stack = "The capstone services become features so pipeline work has a parent item."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Define features and epics"
+url = "https://learn.microsoft.com/azure/devops/boards/backlogs/define-features-epics"
+
+[[steps.links]]
+label = "What is Azure Boards"
+url = "https://learn.microsoft.com/azure/devops/boards/get-started/what-is-azure-boards"

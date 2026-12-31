@@ -14,49 +14,181 @@ Two stores:
 - Application Insights holds traces: requests and dependencies
 - Log Analytics holds container stdout in ContainerLogV2
 
-KQL is the query language. Paste one query at a time. Requires Azure CLI 2.91.0+ without old aks-preview.
+KQL is the query language. Paste one query at a time. Azure CLI 2.91.0 or later, without an old aks-preview extension.
+
+Success: AKS monitor logs send data to law-learn, the two Application Insights queries return rows after traffic, and the ContainerLogV2 query finds order-service pods in namespace apps.
 """
-pass2_body = "Requires Azure CLI 2.91.0+ without old aks-preview. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Enable monitor logs, run the three KQL queries from the roadmap. Write the commands from memory."
+pass2_body = "Enable Azure Monitor logs on aks-learn into workspace law-learn, then run the requests query, the dependencies query, and the ContainerLogV2 query. Success: you can find failed requests, slow dependencies, and one order-service pod log."
+pass3_body = "Turn on AKS container logs and use KQL to find one request, one dependency, and one order-service pod log."
 
 [[steps]]
 kind = "lab"
 title = "Enable AKS monitor logs"
-body = "$LAW_ID is the workspace id from Lesson 8.1. This sends container logs to that workspace."
-command = "az aks update -g $RG -n aks-learn --enable-azure-monitor-logs --workspace-resource-id $LAW_ID"
+body = """
+$LAW_ID is the workspace id from Lesson 8.1. This update turns on Azure Monitor logs for aks-learn and sends container logs to that workspace.
+
+This uses the Azure Monitor profile, not the older monitoring add-on flag. After enable, wait for the agent to start and for logs to arrive.
+"""
+pass2_body = "Enable Azure Monitor logs on aks-learn and send them to law-learn. Success: the cluster reports monitor logs enabled."
+command = """
+az aks update -g $RG -n aks-learn --enable-azure-monitor-logs --workspace-resource-id $LAW_ID
+"""
 hint = "az aks update --enable-azure-monitor-logs --workspace-resource-id $LAW_ID"
 check = "self"
 look_for = ["monitor logs enabled"]
 
+[[steps.help]]
+cmd = "az aks update -g $RG -n aks-learn --enable-azure-monitor-logs --workspace-resource-id $LAW_ID"
+what = "Updates aks-learn to enable Azure Monitor logs and set the destination Log Analytics workspace to $LAW_ID."
+why = "Without this, ContainerLogV2 stays empty. The workspace resource id must be the law-learn ARM id from Lesson 8.1."
+
 [[steps]]
 kind = "lab"
 title = "KQL: failed requests"
-body = "In Application Insights Logs, paste this. It counts requests and failures in 5-minute buckets."
-command = "requests\n| where timestamp > ago(1h)\n| summarize total = count(), failed = countif(success == false) by name, bin(timestamp, 5m)\n| order by timestamp desc"
+body = """
+In Application Insights Logs, paste this query. It reads the requests table for the last hour, counts total and failed requests in 5-minute buckets by operation name, and sorts newest first.
+
+Generate traffic through the gateway first, or the table can be empty.
+"""
+pass2_body = "Run the requests KQL in Application Insights Logs. Success: the result shows request counts and failures by name and time bucket."
+command = """
+requests
+| where timestamp > ago(1h)
+| summarize total = count(), failed = countif(success == false) by name, bin(timestamp, 5m)
+| order by timestamp desc
+"""
 hint = "Paste the requests KQL from the roadmap into Application Insights Logs"
 check = "self"
 look_for = ["requests"]
 
+[[steps.help]]
+cmd = "requests"
+what = "Starts the query on the Application Insights requests table."
+why = "Incoming HTTP calls land here. This query belongs in Application Insights Logs, not in the workspace ContainerLogV2 blade."
+
+[[steps.help]]
+cmd = "| where timestamp > ago(1h)"
+what = "Keeps request rows from the last hour."
+why = "A short window keeps the lab cheap and matches recent traffic you just sent."
+
+[[steps.help]]
+cmd = "| summarize total = count(), failed = countif(success == false) by name, bin(timestamp, 5m)"
+what = "Groups rows by operation name and 5-minute time bins, counting all requests and failed requests."
+why = "You see which operation failed, not only a raw request list."
+
+[[steps.help]]
+cmd = "| order by timestamp desc"
+what = "Sorts the summary so the newest time bucket is first."
+why = "The latest traffic is the traffic you just generated."
+
 [[steps]]
 kind = "lab"
 title = "KQL: slow dependencies"
-body = "Still in Application Insights Logs. This lists the slowest outbound calls by p95 duration."
-command = "dependencies\n| where timestamp > ago(1h)\n| summarize p95 = percentile(duration, 95), calls = count() by type, target, name\n| top 10 by p95 desc"
+body = """
+Still in Application Insights Logs. This query reads outbound dependency calls from the last hour, computes p95 duration and call count by type, target, and name, then keeps the 10 slowest p95 rows.
+
+Dependencies are calls the service makes, such as MySQL or Blob.
+"""
+pass2_body = "Run the dependencies KQL in Application Insights Logs. Success: the result lists dependency targets with p95 duration and call counts."
+command = """
+dependencies
+| where timestamp > ago(1h)
+| summarize p95 = percentile(duration, 95), calls = count() by type, target, name
+| top 10 by p95 desc
+"""
 hint = "Paste the dependencies KQL from the roadmap"
 check = "self"
 look_for = ["dependencies"]
 
+[[steps.help]]
+cmd = "dependencies"
+what = "Starts the query on the Application Insights dependencies table."
+why = "Outbound calls from the Java agent land here. This is how you see MySQL or Blob on the same request path."
+
+[[steps.help]]
+cmd = "| where timestamp > ago(1h)"
+what = "Keeps dependency rows from the last hour."
+why = "Match the same recent window as the requests query."
+
+[[steps.help]]
+cmd = "| summarize p95 = percentile(duration, 95), calls = count() by type, target, name"
+what = "Groups by dependency type, target, and name, and computes 95th percentile duration plus call count."
+why = "p95 shows slow calls that an average can hide."
+
+[[steps.help]]
+cmd = "| top 10 by p95 desc"
+what = "Keeps the 10 rows with the highest p95 duration."
+why = "The lab asks for the slowest outbound calls, not every dependency row."
+
 [[steps]]
 kind = "lab"
 title = "KQL: one pod log"
-body = "In the Log Analytics workspace, not Application Insights. This finds recent stdout from order-service pods in namespace apps."
-command = "ContainerLogV2\n| where TimeGenerated > ago(30m)\n| where PodNamespace == \"apps\" and PodName startswith \"order-service\"\n| project TimeGenerated, PodName, LogMessage\n| order by TimeGenerated desc"
+body = """
+Run this in the Log Analytics workspace law-learn, not in Application Insights. ContainerLogV2 holds Kubernetes container stdout and stderr.
+
+The query keeps the last 30 minutes, namespace apps, and pods whose names start with order-service, then prints time, pod name, and log message.
+"""
+pass2_body = "Run the ContainerLogV2 query in workspace law-learn. Success: you see recent stdout from order-service pods in namespace apps."
+command = """
+ContainerLogV2
+| where TimeGenerated > ago(30m)
+| where PodNamespace == "apps" and PodName startswith "order-service"
+| project TimeGenerated, PodName, LogMessage
+| order by TimeGenerated desc
+"""
 hint = "Paste the ContainerLogV2 query in the workspace Logs blade"
 check = "self"
 look_for = ["ContainerLogV2"]
 
+[[steps.help]]
+cmd = "ContainerLogV2"
+what = "Starts the query on the ContainerLogV2 table."
+why = "This table is the V2 schema for Kubernetes container logs. It lives in the Log Analytics workspace."
+
+[[steps.help]]
+cmd = "| where TimeGenerated > ago(30m)"
+what = "Keeps log rows generated in the last 30 minutes."
+why = "A short window finds the pod you just used and limits scanned data under the daily cap."
+
+[[steps.help]]
+cmd = "| where PodNamespace == \"apps\" and PodName startswith \"order-service\""
+what = "Keeps rows from namespace apps whose pod name starts with order-service."
+why = "Replica pods share that prefix. The filter finds one service without listing every kube-system log."
+
+[[steps.help]]
+cmd = "| project TimeGenerated, PodName, LogMessage"
+what = "Keeps only the timestamp, pod name, and log message columns."
+why = "Those three fields are enough to read one pod's stdout."
+
+[[steps.help]]
+cmd = "| order by TimeGenerated desc"
+what = "Sorts so the newest log line is first."
+why = "The latest lines match the request you just sent."
+
 [[steps]]
 kind = "explain"
 title = "One request, one pod log"
-body = "Traces live in Application Insights. Container stdout lives in ContainerLogV2. You need both."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Traces live in Application Insights. Container stdout lives in ContainerLogV2. You need both. KQL is the query language for both Logs blades."
+depth = "Application Insights Logs query requests and dependencies. Workspace Logs query ContainerLogV2. The daily cap from Lesson 8.1 applies to workspace ingestion."
+stack = "A failed /api/orders call is a requests row. The matching order-service stdout is a ContainerLogV2 row."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Monitor AKS with Azure Monitor"
+url = "https://learn.microsoft.com/azure/aks/monitor-aks"
+
+[[steps.links]]
+label = "ContainerLogV2 table"
+url = "https://learn.microsoft.com/azure/azure-monitor/reference/tables/containerlogv2"
+
+[[steps.links]]
+label = "Log queries in Azure Monitor"
+url = "https://learn.microsoft.com/azure/azure-monitor/logs/log-query-overview"
+
+[[steps.links]]
+label = "az aks update"
+url = "https://learn.microsoft.com/cli/azure/aks#az-aks-update"

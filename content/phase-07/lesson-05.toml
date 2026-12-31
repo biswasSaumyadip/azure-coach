@@ -15,10 +15,12 @@ CD means the pipeline deploys after a good build.
 DeployDev targets environment dev and namespace apps. It runs after Build, and not on a pull request.
 DeployProd is the same shape, targeting a prod environment with a manual approval and namespace apps-prod.
 
-Keep aks-learn stopped when you are not deploying.
+Keep aks-learn stopped when you are not deploying. Start it before a deploy run.
+
+Success: a merge to main deploys to dev, and prod waits until you approve.
 """
-pass2_body = "DeployDev to apps, DeployProd waits for approval. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "DeployDev to apps, DeployProd waits for approval. Write the commands from memory."
+pass2_body = "Add a DeployDev stage that deploys to aks-learn namespace apps after a successful non-PR build, then add a prod environment with a manual approval and a DeployProd stage for namespace apps-prod. Success: dev deploys on merge, and prod pauses for approval."
+pass3_body = "Deploy to the dev environment automatically and require approval before the prod environment."
 
 [[steps]]
 kind = "explain"
@@ -28,31 +30,111 @@ dependsOn: Build: do not deploy a failed test run.
 condition: skip pull requests. A PR already ran verify in 7.4.
 environment: dev: Azure DevOps can attach checks to this name.
 KubernetesManifest@1: apply the manifests artifact to aks-learn, and replace the image with the tag this build pushed.
+connection azure-learn is the federated Azure Resource Manager connection from Lesson 7.3.
 """
 
 [[steps]]
 kind = "lab"
 title = "Add the CD deploy stage YAML"
-body = "Add this DeployDev stage. Then create a prod environment with a manual approval, add a DeployProd stage targeting namespace apps-prod, and verify the pipeline pauses for approval."
-command = "  - stage: DeployDev\n    dependsOn: Build\n    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))\n    jobs:\n      - deployment: Deploy\n        environment: dev\n        strategy:\n          runOnce:\n            deploy:\n              steps:\n                - task: KubernetesManifest@1\n                  inputs:\n                    action: deploy\n                    connectionType: azureResourceManager\n                    azureSubscriptionConnection: azure-learn\n                    azureResourceGroup: rg-p6-aks\n                    kubernetesCluster: aks-learn\n                    namespace: apps\n                    manifests: $(Pipeline.Workspace)/manifests/*.yaml\n                    containers: $(acrName).azurecr.io/$(imageRepo):$(tag)\n"
+body = """
+Add this DeployDev stage to the pipeline YAML. Then create a prod environment with a manual approval, add a DeployProd stage targeting namespace apps-prod, and verify the pipeline pauses for approval.
+
+KubernetesManifest@1 uses connectionType azureResourceManager and service connection azure-learn. It deploys files from the manifests artifact and sets the container image to the ACR tag from this build.
+"""
+pass2_body = "Add the DeployDev stage, create a prod environment with a manual approval, and add DeployProd for namespace apps-prod. Success: the YAML contains DeployDev, and the prod environment exists."
+command = """
+  - stage: DeployDev
+    dependsOn: Build
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - deployment: Deploy
+        environment: dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: KubernetesManifest@1
+                  inputs:
+                    action: deploy
+                    connectionType: azureResourceManager
+                    azureSubscriptionConnection: azure-learn
+                    azureResourceGroup: rg-p6-aks
+                    kubernetesCluster: aks-learn
+                    namespace: apps
+                    manifests: $(Pipeline.Workspace)/manifests/*.yaml
+                    containers: $(acrName).azurecr.io/$(imageRepo):$(tag)
+"""
 hint = "Add DeployDev, then a prod environment with manual approval"
 check = "self"
 look_for = ["DeployDev", "prod environment"]
 
+[[steps.help]]
+cmd = "stage: DeployDev; dependsOn: Build"
+what = "Adds stage DeployDev that starts only after stage Build."
+why = "A failed Maven verify must not deploy. dependsOn keeps CD behind CI."
+
+[[steps.help]]
+cmd = "condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))"
+what = "Runs the stage only when previous work succeeded and the run is not a pull request."
+why = "Pull requests already ran tests. They must not deploy to aks-learn."
+
+[[steps.help]]
+cmd = "deployment: Deploy; environment: dev; strategy runOnce"
+what = "Uses a deployment job against Azure DevOps environment dev, with a single deploy pass."
+why = "Environments hold checks. Lesson 7.5 later puts a manual approval on prod, not on this first stage."
+
+[[steps.help]]
+cmd = "KubernetesManifest@1 action deploy; connectionType azureResourceManager; azureSubscriptionConnection azure-learn"
+what = "Deploys manifests with the Kubernetes manifest task, authenticating through Azure Resource Manager connection azure-learn."
+why = "azure-learn is the federated connection from Lesson 7.3. YAML does not store a cluster password."
+
+[[steps.help]]
+cmd = "azureResourceGroup rg-p6-aks; kubernetesCluster aks-learn; namespace apps"
+what = "Targets cluster aks-learn in rg-p6-aks and deploys into namespace apps."
+why = "Those names match the Phase 6 cluster. DeployProd later uses namespace apps-prod."
+
+[[steps.help]]
+cmd = "manifests: $(Pipeline.Workspace)/manifests/*.yaml; containers: $(acrName).azurecr.io/$(imageRepo):$(tag)"
+what = "Applies every YAML file from the manifests artifact and replaces the container image with the tag this build pushed."
+why = "The cluster pulls the image CI published. The tag ties the running pod to this pipeline run."
+
 [[steps]]
 kind = "look"
 title = "Prod pauses"
-body = "Merge to main. Dev deploys. Prod waits for your approval."
+body = """
+Merge to main. Dev deploys. Prod waits for your approval on the prod environment.
+
+The pause is an environment check, not a YAML condition. Start aks-learn before the deploy run if the cluster is stopped.
+"""
+pass2_body = "Merge to main and watch the pipeline. Success: the dev environment deploys, and the prod environment waits for approval."
 check = "self"
 look_for = ["dev deployed", "prod waiting for approval"]
 
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "Dev can deploy on merge. Prod waits for a person. That pause is the approval."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Dev can deploy on merge. Prod waits for a person. That pause is the approval check on the prod environment."
+depth = "Approvals are defined on the environment in the Azure DevOps UI. Editing YAML cannot remove that check."
+stack = "The same path later deploys api-gateway, order-service, and document-service in the capstone."
 
 [[steps]]
 kind = "notes"
 title = "Phase 7 in your words"
 body = "Confirm: PR triggers build validation, merge deploys to dev, prod waits, no secrets in YAML."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Deploy to Kubernetes with Azure Pipelines"
+url = "https://learn.microsoft.com/azure/devops/pipelines/ecosystems/kubernetes/deploy"
+
+[[steps.links]]
+label = "Define approvals and checks"
+url = "https://learn.microsoft.com/azure/devops/pipelines/process/approvals"
+
+[[steps.links]]
+label = "Create and target environments"
+url = "https://learn.microsoft.com/azure/devops/pipelines/process/environments"

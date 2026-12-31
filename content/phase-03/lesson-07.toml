@@ -15,10 +15,14 @@ This is the weekend lab. document-service should read:
 - orders.page-size from App Configuration label dev
 - blobs in container documents, using your identity
 
-Use Spring Cloud Azure BOM and the three starters from the roadmap. No password in YAML.
+Azure objects: Key Vault secret db-password, App Configuration store, storage account container documents, and the Storage Blob Data Contributor assignment.
+
+Use Spring Cloud Azure BOM and the three starters from the roadmap. No password in YAML. On your laptop, identity comes from az login.
+
+Success: the app reads config and secrets and can upload or download a blob, with zero credentials in application.yml.
 """
-pass2_body = "Read db-password from Key Vault, orders.page-size from App Configuration label dev, upload and download to documents. Use Spring Cloud Azure BOM and the three starters from the roadmap. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "document-service with zero credentials in application.yml. Write the commands from memory."
+pass2_body = "Make document-service read db-password from Key Vault, orders.page-size from App Configuration label dev, and blobs in documents with your identity. Success: YAML has names and endpoints only, and upload works until the blob data role is removed."
+pass3_body = "Run document-service against Key Vault, App Configuration, and Blob Storage with no secrets in YAML. Success: a missing blob data role causes upload to fail with 403."
 
 [[steps]]
 kind = "explain"
@@ -34,31 +38,79 @@ Replace the three placeholders with $KV, $ST, and $AC. In tests, disable App Con
 [[steps]]
 kind = "lab"
 title = "Save the Spring config shape"
-body = "Use the YAML from the roadmap. Replace names. No passwords."
+body = """
+This step is the Spring YAML shape, not an Azure CLI create. Save it in document-service and replace the three placeholders with your vault name, storage account name, and App Configuration store name.
+
+The file must contain endpoints and account names only. No password, no account key, no connection string.
+"""
+pass2_body = "Save the Spring Cloud Azure YAML with your vault, storage, and App Configuration names. Success: the file has no password or account key."
 command = "spring:\n  config:\n    import: optional:azureAppConfiguration\n  cloud:\n    azure:\n      keyvault:\n        secret:\n          property-source-enabled: true\n          property-sources:\n            - endpoint: https://<kv-name>.vault.azure.net/\n      storage:\n        blob:\n          account-name: <storage-account-name>\n      appconfiguration:\n        stores:\n          - endpoint: https://<appconfig-name>.azconfig.io\n            selects:\n              - key-filter: /application/\n                label-filter: dev"
 hint = "Use the YAML from the roadmap. Replace names. No passwords."
 check = "self"
 look_for = ["no password in YAML"]
 
+[[steps.help]]
+cmd = "spring.config.import: optional:azureAppConfiguration"
+what = "Tells Spring Boot to import App Configuration at startup. optional means startup can continue if the store is unavailable."
+why = "Without this import, Spring Boot 2.4+ does not load App Configuration properties."
+
+[[steps.help]]
+cmd = "spring.cloud.azure.keyvault.secret.property-source-enabled: true"
+what = "Turns on the Key Vault secret property source and points it at the vault endpoint."
+why = "db-password can then appear as a Spring property. The YAML still does not contain the password value."
+
+[[steps.help]]
+cmd = "spring.cloud.azure.storage.blob.account-name"
+what = "Names the storage account document-service will use for blobs."
+why = "The Storage starter uses identity to reach that account. The account key is not required in YAML."
+
+[[steps.help]]
+cmd = "spring.cloud.azure.appconfiguration.stores endpoint, key-filter /application/, label-filter dev"
+what = "Points Spring at the App Configuration store and selects keys under /application/ with label dev."
+why = "That filter matches the keys you wrote in Lesson 3.6, including the Key Vault reference."
+
 [[steps]]
 kind = "break"
 title = "Remove the blob role and restart"
-body = "Remove Storage Blob Data Contributor, restart the app, watch upload fail with 403. Put the role back."
+body = """
+Remove Storage Blob Data Contributor from your user on the storage account, restart document-service, and try the upload. It should fail with 403. Then put the role back.
+
+The Spring code did not change. The identity lost the data-plane role. Keep $ME and $ST_ID from Lesson 3.1. If recover of the vault in Lesson 3.5 dropped other roles, restore those separately. This break is only the blob role.
+"""
+pass2_body = "Remove your blob data role, restart document-service, try an upload, then grant the role again. Success: upload or list fails with 403 while the role is gone, then works after the role is restored."
 command = "az role assignment delete --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID\n# Restart document-service and try the upload. It should fail with 403.\naz role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
 hint = "Delete the blob data role, restart, upload, then put the role back"
 check = "self"
-question = "What failed: the code, or the identity's data-plane role?"
+intentional_fail = true
+question = "When document-service upload failed after you removed Storage Blob Data Contributor, was the Spring code broken, or was your identity missing the blob data-plane role?"
 look_for = ["upload or list fails after the role is gone"]
+
+[[steps.help]]
+cmd = "az role assignment delete --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+what = "Removes Storage Blob Data Contributor from your user on the storage account."
+why = "Without that data-plane role, Entra login can still manage Azure resources and still fail blob upload with 403."
+
+[[steps.help]]
+cmd = "# Restart document-service and try the upload. It should fail with 403."
+what = "A reminder to restart the app and retry the blob upload after the role is gone."
+why = "The running process may still hold an old token or cached client. Restart makes the missing role visible as 403."
+
+[[steps.help]]
+cmd = "az role assignment create --assignee $ME --role \"Storage Blob Data Contributor\" --scope $ST_ID"
+what = "Assigns Storage Blob Data Contributor back to your user on the storage account."
+why = "Later labs and the weekend check need blob upload to work again. Wait for RBAC if the first retry still fails."
 
 [[steps]]
 kind = "explain"
 title = "What just happened"
-body = "document-service should read config and secrets with identity. A missing blob role should break upload, not hide behind a key."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "document-service should read config and secrets with identity. A missing blob role should break upload, not hide behind a key. DefaultAzureCredential on your laptop uses az login. In Azure it can use a managed identity. The YAML stays free of secrets either way."
+depth = "403 after a role delete is authorization. A wrong vault name would be a different failure. Read the error before changing code."
+stack = "The same three starters and identity pattern return when document-service runs in Azure later."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "Key Vault starter guide"

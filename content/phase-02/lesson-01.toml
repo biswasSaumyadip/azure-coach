@@ -10,9 +10,9 @@ xp = 40
 kind = "mission"
 title = "Sketch the Phase 2 network. Create nothing in Azure yet."
 body = """
-This lesson is a drawing and a calculation, not a lab. You will not run az commands here.
+This lesson is a drawing and a calculation. You will not run az commands here.
 
-Phase 2 later builds one private network, puts a VM in it, then hides storage behind a private door. Draw that picture now so the later commands have a place to land. Then divide the addresses so /16, /24, and /32 are numbers, not labels.
+Phase 2 later builds one private network, puts a VM in it, then hides storage behind a private door. Draw that picture now so the later commands have a place to land. Then divide the addresses so /16, /24, and /32 are numbers.
 
 Private and public addresses:
 - 10.10.0.0/16 sits in 10.0.0.0/8, one of the RFC 1918 private ranges. Those addresses stay inside your network. They are not reachable from the internet.
@@ -23,7 +23,7 @@ An IPv4 address is 32 bits. CIDR writes how many of those bits are the network p
 
 - /16 keeps 16 host bits: 2^16 = 65,536 addresses. 10.10.0.0/16 is 10.10.0.0 through 10.10.255.255.
 - /24 keeps 8 host bits: 2^8 = 256 addresses. A /24 is one of 256 equal slices of that /16.
-- /32 keeps 0 host bits: 2^0 = 1 address. That is one IP, not a range.
+- /32 keeps 0 host bits: 2^0 = 1 address. That is one IP.
 - Azure's smallest IPv4 subnet is /29: 8 addresses, 3 usable after the five reserved ones. /32 cannot be a subnet.
 
 What the words mean:
@@ -33,7 +33,7 @@ What the words mean:
 - snet-pe = 10.10.2.0/24. The private endpoint for storage lives here. Its IP will look like 10.10.2.x. Keep this slice separate so the VM subnet and the private-endpoint subnet can have different rules later.
 - NIC: the VM does not sit on the subnet by magic. Azure attaches a network interface. The NIC holds the private IP, and optionally a public IP.
 - NSG: a rule list on snet-app. SSH is allowed only from your public IP. Everything else from the internet is denied. That source is written $MYIP/32 because one laptop is one address.
-- Route: NSG decides allow or deny. A route decides where a packet goes next. Azure already installs system routes, including the VNet itself. A custom route table is optional and not used in this lab.
+- Route: an NSG decides allow or deny. A route decides where a packet goes next. Azure already installs system routes, including the VNet itself. A custom route table is optional and unused in this lab.
 - DNS: names become IPs. Azure-provided DNS for a VNet is 168.63.129.16. Private DNS later overrides the blob hostname inside this VNet only.
 
 For any IPv4 block, the first address is the network address and the last is the broadcast address. Classic usable hosts sit between them. Azure also reserves five addresses in every subnet: the network address, the broadcast address, and three Azure addresses just after the network address (gateway and DNS mapping). A /24 therefore has 256 addresses, 254 classic hosts, and 251 addresses Azure will actually assign.
@@ -48,13 +48,15 @@ Draw two paths to the same storage account:
 1. Laptop path, used today: laptop -> public blob hostname -> public IP -> storage.
 2. VM path, used after Lesson 2.5: VM in snet-app -> private DNS -> private endpoint in snet-pe (10.10.2.x) -> storage.
 
-You do not need to understand private DNS yet. Just leave a box for it on the VM path. Lessons 2.4 to 2.6 will make that box real.
+You do not need to understand private DNS yet. Leave a box for it on the VM path. Lessons 2.4 to 2.6 will make that box real.
+
+Success: you can draw vnet-learn, both subnets, the NIC, the NSG hole, and both storage paths, and you can write the CIDR math for those prefixes.
 """
 pass2_body = """
-Sketch the same network from memory: vnet-learn, snet-app, snet-pe, the NIC, the NSG hole for your IP, the laptop public path, and the VM private path. Then divide the addresses yourself: prefix length, block size, network and broadcast, Azure's five reserved addresses, and why the two /24s do not overlap. Also name private vs public IP, and NSG vs route vs DNS. Create nothing in Azure.
+Sketch vnet-learn, snet-app, snet-pe, the VM NIC, the NSG hole for your public IP, the laptop public path, and the VM private path. Then divide the addresses: prefix length, block size, network and broadcast, Azure's five reserved addresses, and why the two /24s do not overlap. Name private IP, public IP, NSG, route, and DNS. Create nothing in Azure. Success: the drawing and the address math match the Phase 2 prefixes.
 """
 pass3_body = """
-Draw vnet-learn with both subnets, the NIC, the NSG, and both paths to storage. Write the CIDR math for /16, /24, and /32, including Azure usable hosts. Name private IP, public IP, route, and DNS. No commands. No Azure resources.
+Draw vnet-learn with both subnets, the NIC, the NSG, and both paths to storage. Write the CIDR math for /16, /24, and /32, including Azure usable hosts. Name private IP, public IP, route, and DNS. Success: every prefix is labeled and no Azure resource is created.
 """
 
 [[steps]]
@@ -76,9 +78,9 @@ On paper or in the box below, draw:
 Then write one sentence: the laptop and the VM will later ask for the same blob hostname and get different IPs.
 """
 pass2_body = """
-Draw the same boxes from memory. Label the VNet /16, both subnet /24s, the VM NIC, and the NSG /32. Then write the sentence about the two DNS answers.
+Draw the same boxes from memory. Label the VNet /16, both subnet /24s, the VM NIC, and the NSG /32. Then write the sentence about the two DNS answers. Success: every box and prefix from the Phase 2 drawing is present.
 """
-pass3_body = "Draw vnet-learn, both subnets, the NICs, the NSG, and both storage paths. Label every prefix."
+pass3_body = "Draw vnet-learn, both subnets, the NICs, the NSG, and both storage paths. Label every prefix. Success: the laptop path and the VM path are both visible."
 
 [[steps]]
 kind = "question"
@@ -92,14 +94,14 @@ Work the Phase 2 ranges on paper or in the answer box. Pass 1 already showed the
 4. Why does the NSG use $MYIP/32 instead of $MYIP/24 or 0.0.0.0/0?
 """
 pass2_body = """
-From memory, write the address math for this VNet. Do not copy the worked example from Pass 1.
+From memory, write the address math for this VNet.
 
-How many addresses in /16, /24, and /32? What are the network, broadcast, Azure reserved, and Azure usable addresses of 10.10.1.0/24 and 10.10.2.0/24? Why do those two subnets not overlap? Why is the SSH source a /32?
+How many addresses are in /16, /24, and /32? What are the network, broadcast, Azure reserved, and Azure usable addresses of 10.10.1.0/24 and 10.10.2.0/24? Why do those two subnets not overlap? Why is the SSH source a /32? Success: both /24 ranges and the /32 source are written with numbers.
 """
 pass3_body = """
-Write the CIDR division for vnet-learn with no notes: block sizes, both subnet ranges, Azure's five reserved addresses, usable host count, non-overlap, and why SSH is locked to /32.
+Write the CIDR division for vnet-learn with no notes: block sizes, both subnet ranges, Azure's five reserved addresses, usable host count, non-overlap, and why SSH is locked to /32. Success: the numbers match 10.10.0.0/16, 10.10.1.0/24, and 10.10.2.0/24.
 """
-question = "Write the address math for this VNet: block sizes, both subnet ranges, Azure reserved addresses, and why SSH uses /32."
+question = "For vnet-learn, how many addresses are in 10.10.0.0/16, in a /24, and in a /32? For snet-app 10.10.1.0/24 and snet-pe 10.10.2.0/24, what are the network address, the broadcast address, the five addresses Azure reserves, and the first and last address Azure can assign? Do those two /24s overlap? Why does the SSH allow rule use your public IP as a /32?"
 
 [[steps]]
 kind = "question"
@@ -114,21 +116,22 @@ CIDR is the address math. The lab also uses these ideas. Write one sentence each
 5. What DNS does on the laptop path and on the VM path.
 """
 pass2_body = """
-From memory, write one sentence each: private vs public IP; what a NIC holds; NSG vs route; why snet-app and snet-pe are separate; what DNS does on each storage path.
+From memory, write one sentence each: private IP versus public IP; what a NIC holds; NSG versus route; why snet-app and snet-pe are separate; what DNS does on each storage path. Success: each of those five ideas is named in your own words.
 """
-pass3_body = "Name private IP, public IP, NIC, NSG, route, DNS, and why the two subnets exist. No notes."
-question = "Name private vs public IP, NIC, NSG vs route, why the two subnets are separate, and what DNS does on each path."
+pass3_body = "Name private IP, public IP, NIC, NSG, route, DNS, and why the two subnets exist. Success: you can explain each piece without the drawing in front of you."
+question = "Why is 10.10.1.4 a private IP, and why is your laptop address a public IP? What does the NIC hold for vm-test? What does an NSG decide, and what does a route decide? Why do the VM and the private endpoint sit in different subnets? What does DNS do on the laptop path to storage, and what does it do on the VM path?"
 
 [[steps]]
 kind = "explain"
 title = "Why draw and divide first"
-body = "Lesson 2.2 creates the VNet, the two subnets, and the NSG. Lesson 2.3 puts vm-test in snet-app. Lessons 2.4 to 2.6 add storage, the private endpoint, and the DNS split. If the drawing and the address math are clear, those commands are just building the boxes you already named."
-stack = "AKS pods later reach Blob and MySQL through a private path like the VM path, not through your laptop path. Those pods also consume subnet addresses, so the /24 size is a capacity choice, not decoration."
-depth = "A longer prefix is a smaller block: each extra prefix bit halves the address count. /25 is 128 addresses, /26 is 64. Public DNS and private DNS can answer the same hostname with two different IPs. That is the whole point of this phase. New Azure VNets also default to private subnets: a VM with no public IP, NAT gateway, or load balancer outbound rule cannot reach the internet. Lesson 2.3 still gives the VM a public IP so SSH works."
+body = "Lesson 2.2 creates the VNet, the two subnets, and the NSG. Lesson 2.3 puts vm-test in snet-app. Lessons 2.4 to 2.6 add storage, the private endpoint, and the DNS split. If the drawing and the address math are clear, those commands are building the boxes you already named."
+stack = "AKS pods later reach Blob and MySQL through a private path like the VM path. Those pods also consume subnet addresses, so the /24 size is a capacity choice."
+depth = "A longer prefix is a smaller block: each extra prefix bit halves the address count. /25 is 128 addresses, /26 is 64. Public DNS and private DNS can answer the same hostname with two different IPs. That is the point of this phase. New Azure VNets also default to private subnets: a VM with no public IP, NAT gateway, or load balancer outbound rule cannot reach the internet. Lesson 2.3 still gives the VM a public IP so SSH works."
 
 [[steps]]
 kind = "read"
 title = "Read after you have drawn and divided it"
+body = "Only now open the official pages. You already drew the VNet, divided the prefixes, and named Azure's five reserved addresses."
 
 [[steps.links]]
 label = "What is Azure Virtual Network"
@@ -139,5 +142,17 @@ label = "Azure reserved IP addresses in a subnet"
 url = "https://learn.microsoft.com/azure/virtual-network/virtual-networks-faq#are-there-any-restrictions-on-using-ip-addresses-within-these-subnets"
 
 [[steps.links]]
+label = "Plan virtual networks"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-network-vnet-plan-design-arm"
+
+[[steps.links]]
+label = "Add, change, or delete a virtual network subnet"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-network-manage-subnet"
+
+[[steps.links]]
 label = "Default outbound access"
 url = "https://learn.microsoft.com/azure/virtual-network/ip-services/default-outbound-access"
+
+[[steps.links]]
+label = "Name resolution for VMs in a virtual network"
+url = "https://learn.microsoft.com/azure/virtual-network/virtual-networks-name-resolution-for-vms-and-role-instances"

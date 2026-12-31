@@ -9,27 +9,82 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "One pipeline per service, PR validation, dev auto, prod approval, traces, README diagram"
-body = "You already practiced each piece. This lesson wires them onto the capstone: pipelines, traces, one alert, and a README diagram."
-pass2_body = "One pipeline per service, PR validation, dev auto, prod approval, traces, README diagram. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "One pipeline per service, PR validation, dev auto, prod approval, traces, README diagram. Write the commands from memory."
+body = """
+You already practiced each piece. This lesson wires them onto the capstone: one pipeline per service, pull request build validation, auto-deploy to dev, approval for prod, Application Insights on all three services, one CPU alert, and a README diagram.
+
+Success: a PR validates, a merge deploys to dev, prod waits, one gateway request can be traced, the alert exists, and README.md shows the architecture.
+"""
+pass2_body = "Wire one pipeline per service with PR validation, automatic deploy to dev, and approval for prod. Add Application Insights to all three services, create the CPU alert, write the README diagram, and send requests through the gateway. Success: PR validation and prod approval both work, and /api/orders plus /api/documents succeed."
+pass3_body = "Connect capstone pipelines, traces, one alert, and a README diagram, then call both gateway routes."
 
 [[steps]]
 kind = "lab"
 title = "Wire pipelines and traces"
-body = "Reuse Lesson 7.4 trigger/pr YAML and Lesson 7.5 DeployDev, plus a prod environment with approval. Put APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME on api-gateway, order-service, and document-service. Then send one request through the gateway."
-command = "# CI/CD: reuse Lesson 7.4 trigger/pr YAML and Lesson 7.5 DeployDev, plus a prod environment with approval.\n# Observability: APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME on api-gateway, order-service, document-service.\ncurl.exe -i http://<gateway-ip>/api/orders"
+body = """
+Reuse Lesson 7.4 trigger and pr YAML and Lesson 7.5 DeployDev, plus a prod environment with approval. Point deploy at the capstone cluster and resource group.
+
+Put APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME on api-gateway, order-service, and document-service. Then send one request through the gateway. Replace <gateway-ip> with the capstone Gateway ADDRESS.
+"""
+pass2_body = "Reuse the Phase 7 pipeline shape and the Phase 8 Java agent on the capstone, then call /api/orders through the gateway. Success: PR validation is in place and the request reaches the services."
+command = """
+# CI/CD: reuse Lesson 7.4 trigger/pr YAML and Lesson 7.5 DeployDev, plus a prod environment with approval.
+# Observability: APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME on api-gateway, order-service, document-service.
+curl.exe -i http://<gateway-ip>/api/orders
+"""
 hint = "Reuse the Phase 7 pipeline YAML and Phase 8 agent, then call /api/orders"
 check = "self"
 look_for = ["PR validation", "prod approval"]
 
+[[steps.help]]
+cmd = "# CI/CD: reuse Lesson 7.4 trigger/pr YAML and Lesson 7.5 DeployDev, plus a prod environment with approval."
+what = "A comment: copy the CI trigger, pull request validation, DeployDev stage, and prod approval environment onto each capstone service pipeline."
+why = "The capstone is recall. The pipeline must still test on PRs, deploy to dev on merge, and wait for prod approval."
+
+[[steps.help]]
+cmd = "# Observability: APPLICATIONINSIGHTS_CONNECTION_STRING and OTEL_SERVICE_NAME on api-gateway, order-service, document-service."
+what = "A comment: set the Application Insights connection string and a distinct service name on all three deployments."
+why = "The application map needs the connection string and a unique role name per service, same as Lesson 8.2."
+
+[[steps.help]]
+cmd = "curl.exe -i http://<gateway-ip>/api/orders"
+what = "Sends an HTTP GET to /api/orders on the capstone gateway and prints the response."
+why = "This request proves the public path and creates a trace. Replace <gateway-ip> with the Gateway ADDRESS."
+
 [[steps]]
 kind = "lab"
 title = "Create the CPU alert"
-body = "Replace the email. The alert watches aks-capstone node CPU and sends mail through action group ag-me."
-command = "az monitor action-group create -g rg-capstone -n ag-me --short-name me `\n  --action email lazaro \"you@example.com\"\n$AKS_ID = (az aks show -g rg-capstone -n aks-capstone --query id -o tsv).Trim()\naz monitor metrics alert create -g rg-capstone -n aks-node-cpu-high --scopes $AKS_ID `\n  --condition \"avg node_cpu_usage_percentage > 80\" --window-size 5m --evaluation-frequency 1m `\n  --action ag-me"
+body = """
+Replace you@example.com with your mailbox. Create action group ag-me in rg-capstone, save the aks-capstone resource id, then create metric alert aks-node-cpu-high.
+
+The alert watches average node CPU above 80 percent and sends mail through ag-me. This is the same shape as Lesson 8.4, scoped to the capstone cluster.
+"""
+pass2_body = "Create action group ag-me and metric alert aks-node-cpu-high on aks-capstone. Success: both names exist in rg-capstone."
+command = """
+az monitor action-group create -g rg-capstone -n ag-me --short-name me `
+  --action email lazaro "you@example.com"
+$AKS_ID = (az aks show -g rg-capstone -n aks-capstone --query id -o tsv).Trim()
+az monitor metrics alert create -g rg-capstone -n aks-node-cpu-high --scopes $AKS_ID `
+  --condition "avg node_cpu_usage_percentage > 80" --window-size 5m --evaluation-frequency 1m `
+  --action ag-me
+"""
 hint = "Create action group ag-me, then the aks-node-cpu-high alert"
 check = "self"
 look_for = ["ag-me", "aks-node-cpu-high"]
+
+[[steps.help]]
+cmd = "az monitor action-group create -g rg-capstone -n ag-me --short-name me --action email lazaro \"you@example.com\""
+what = "Creates action group ag-me in rg-capstone with an email receiver. Replace the placeholder address."
+why = "The CPU alert needs a notify path. Capstone resources live in rg-capstone, not rg-p6-aks."
+
+[[steps.help]]
+cmd = "$AKS_ID = (az aks show -g rg-capstone -n aks-capstone --query id -o tsv).Trim()"
+what = "Reads the aks-capstone ARM resource id and saves it in $AKS_ID."
+why = "The metric alert scope is the capstone cluster id."
+
+[[steps.help]]
+cmd = "az monitor metrics alert create -g rg-capstone -n aks-node-cpu-high --scopes $AKS_ID --condition \"avg node_cpu_usage_percentage > 80\" --window-size 5m --evaluation-frequency 1m --action ag-me"
+what = "Creates metric alert aks-node-cpu-high on aks-capstone for average node CPU above 80 percent, and notifies ag-me."
+why = "The capstone needs one working alert, same condition as Lesson 8.4."
 
 [[steps]]
 kind = "notes"
@@ -39,14 +94,54 @@ body = "Write README.md with the architecture diagram: client, Gateway API, api-
 [[steps]]
 kind = "look"
 title = "One request through the gateway"
-body = "A request through the gateway reaches MySQL and Blob with zero secrets in code, YAML or pipelines."
-command = "curl.exe -i http://<gateway-ip>/api/orders\ncurl.exe -i http://<gateway-ip>/api/documents"
+body = """
+Call both public routes. A request through the gateway reaches MySQL and Blob with zero secrets in code, YAML, or pipelines.
+
+Replace <gateway-ip> with the capstone Gateway ADDRESS. Both calls should succeed if deploy, identity, and firewall are correct.
+"""
+pass2_body = "Call /api/orders and /api/documents through the capstone gateway. Success: both routes respond, and no secret is stored in YAML."
+command = """
+curl.exe -i http://<gateway-ip>/api/orders
+curl.exe -i http://<gateway-ip>/api/documents
+"""
 hint = "Call both gateway routes and confirm they succeed with no secrets in YAML"
 check = "self"
 look_for = ["/api/orders", "/api/documents"]
+
+[[steps.help]]
+cmd = "curl.exe -i http://<gateway-ip>/api/orders"
+what = "Calls the orders route on the public gateway and prints status, headers, and body."
+why = "Success means Gateway API, api-gateway, order-service, and MySQL are wired."
+
+[[steps.help]]
+cmd = "curl.exe -i http://<gateway-ip>/api/documents"
+what = "Calls the documents route on the public gateway and prints status, headers, and body."
+why = "Success means api-gateway can reach document-service and Blob with Workload Identity."
 
 [[steps]]
 kind = "explain"
 title = "What just happened"
 body = "The capstone is the same path as Phases 6-8, rebuilt from empty, with one request you can trace."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+depth = "PR validation, dev deploy, prod approval, Workload Identity, and Application Insights are the same Azure objects, now on rg-capstone and aks-capstone."
+stack = "The README diagram is the map of that path."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Deploy to Kubernetes with Azure Pipelines"
+url = "https://learn.microsoft.com/azure/devops/pipelines/ecosystems/kubernetes/deploy"
+
+[[steps.links]]
+label = "Define approvals and checks"
+url = "https://learn.microsoft.com/azure/devops/pipelines/process/approvals"
+
+[[steps.links]]
+label = "Enable OpenTelemetry for Java applications"
+url = "https://learn.microsoft.com/azure/azure-monitor/app/java-in-process-agent"
+
+[[steps.links]]
+label = "Create a metric alert rule"
+url = "https://learn.microsoft.com/azure/azure-monitor/alerts/alerts-create-metric-alert-rule"

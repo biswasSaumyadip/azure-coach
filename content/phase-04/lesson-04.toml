@@ -9,36 +9,99 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Insert id=2, restore to a time before that row, then delete the restored server"
-pass2_body = "Insert id=2, restore to a time before that row, then delete the restored server. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Insert id=2, restore to a time before that row, then delete the restored server. Write the commands from memory."
+body = """
+Point-in-time restore uses automatic backups. It creates a new server. It does not rewind the original in place.
+
+Azure objects: source Flexible Server $SERVER, restored server $SERVER-restored, table ping in ordersdb.
+
+Success: the restored copy is missing id=2, the original still has id=2, and the restored server is deleted so you do not pay twice.
+"""
+pass2_body = "Insert ping id=2, restore the Flexible Server to a time before that row, check the restored copy, then delete the restored server. Success: id=2 is missing on the copy and the copy is gone."
+pass3_body = "Prove point-in-time restore by creating a second MySQL server from backups, then delete that copy. Success: you can explain that restore creates a new server."
 
 [[steps]]
 kind = "lab"
 title = "Insert id=2, then restore"
-body = "Insert the second row, wait a few minutes, then restore to a time before that row."
+body = """
+Insert the second row, wait a few minutes, then restore to a time before that row.
+
+Flexible Server takes snapshot backups and transaction log backups. Restore creates a new server in the same region. The restore time must be inside the backup retention window, and it must be after the server existed and before id=2 was inserted. Ten minutes ago UTC is the lab's approximation. If restore fails because the time is too early, wait longer after insert and pick a later restore time that is still before id=2.
+
+Replace <server> with $SERVER. Keep TLS required.
+"""
+pass2_body = "Insert ping id=2, list backups, then restore to a new server at a time before that insert. Success: Azure creates the restored server name."
 command = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED -e \"INSERT INTO ordersdb.ping VALUES (2); SELECT * FROM ordersdb.ping;\"\n\naz mysql flexible-server backup list -g $RG -n $SERVER -o table\n$RESTORE_TIME = (Get-Date).ToUniversalTime().AddMinutes(-10).ToString(\"yyyy-MM-ddTHH:mm:ssZ\")\naz mysql flexible-server restore -g $RG -n \"$SERVER-restored\" --source-server $SERVER `\n  --restore-time $RESTORE_TIME"
 hint = "INSERT id=2, wait, backup list, restore-time 10 minutes ago UTC, restore to $SERVER-restored"
 check = "self"
 look_for = ["restored server name"]
 
+[[steps.help]]
+cmd = "mysql -h <server>.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED -e \"INSERT INTO ordersdb.ping VALUES (2); SELECT * FROM ordersdb.ping;\""
+what = "Connects with TLS and runs two SQL statements: insert ping id=2, then select every ping row."
+why = "id=2 is the change restore should undo on the copy. The original server keeps this row."
+
+[[steps.help]]
+cmd = "az mysql flexible-server backup list -g $RG -n $SERVER -o table"
+what = "Lists available backups for the source Flexible Server."
+why = "Restore uses those backups. The list is a read of what Azure retained."
+
+[[steps.help]]
+cmd = "$RESTORE_TIME = (Get-Date).ToUniversalTime().AddMinutes(-10).ToString(\"yyyy-MM-ddTHH:mm:ssZ\")"
+what = "Takes UTC now, subtracts 10 minutes, and saves that timestamp in $RESTORE_TIME."
+why = "The restore time must be before id=2 was inserted. Wait a few minutes after the insert so 10 minutes ago is still before that row."
+
+[[steps.help]]
+cmd = "az mysql flexible-server restore -g $RG -n \"$SERVER-restored\" --source-server $SERVER --restore-time $RESTORE_TIME"
+what = "Creates a new Flexible Server named $SERVER-restored from the source server's backups at $RESTORE_TIME."
+why = "Point-in-time restore always creates a new server. The original keeps running."
+
 [[steps]]
 kind = "lab"
 title = "Verify and delete the restored server"
-body = "Add a firewall rule for your IP on the restored server, verify ping, then delete the restored server immediately."
+body = """
+Add a firewall rule for your IP on the restored server, verify ping, then delete the restored server immediately.
+
+Microsoft documents that a restored server inherits firewall settings from the source, but this lab still adds an explicit rule for your current IP. Connect to <server>-restored.mysql.database.azure.com. The copy should show id=1 and should not show id=2 if the restore time was before that insert.
+
+Delete the restored server as soon as you have checked ping. Two servers bill twice.
+"""
+pass2_body = "Allow your IP on the restored server, read table ping on that copy, then delete the restored server. Success: id=2 is missing on the copy and the restored server is deleted."
 command = "$MYIP = (Invoke-RestMethod https://api.ipify.org)\naz mysql flexible-server firewall-rule create -g $RG -n \"$SERVER-restored\" --rule-name myip --start-ip-address $MYIP --end-ip-address $MYIP\nmysql -h <server>-restored.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED -e \"SELECT * FROM ordersdb.ping;\"\naz mysql flexible-server delete -g $RG -n \"$SERVER-restored\" --yes"
 hint = "Firewall your IP on the restored server, SELECT ping, then delete the restored server"
 check = "self"
 look_for = ["id=2 missing on the restored copy"]
 
+[[steps.help]]
+cmd = "$MYIP = (Invoke-RestMethod https://api.ipify.org)"
+what = "Reads this laptop's current public IP again and saves it in $MYIP."
+why = "Your public IP may have changed since Lesson 4.1. The restored server needs a current allow rule."
+
+[[steps.help]]
+cmd = "az mysql flexible-server firewall-rule create -g $RG -n \"$SERVER-restored\" --rule-name myip --start-ip-address $MYIP --end-ip-address $MYIP"
+what = "Creates firewall rule myip on the restored server, allowing only $MYIP."
+why = "Public access still needs a firewall rule. Without it, the mysql client cannot reach the restored copy."
+
+[[steps.help]]
+cmd = "mysql -h <server>-restored.mysql.database.azure.com -u lazaroadmin -p --ssl-mode=REQUIRED -e \"SELECT * FROM ordersdb.ping;\""
+what = "Connects to the restored server with TLS and reads table ping."
+why = "If restore landed before id=2, the copy shows the earlier row and not id=2."
+
+[[steps.help]]
+cmd = "az mysql flexible-server delete -g $RG -n \"$SERVER-restored\" --yes"
+what = "Deletes the restored Flexible Server without an extra prompt."
+why = "The copy was only for the restore drill. Leaving it running bills a second server."
+
 [[steps]]
 kind = "explain"
 title = "Restore creates a new server"
-body = "Point-in-time restore does not rewind the original in place. You get a second server. Delete it or you pay twice."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Point-in-time restore does not rewind the original in place. You get a second server. The original keeps the later row. Delete the copy or you pay twice. Restore takes time. During that time the original may still be the only server the app can use, or the original may already be the broken one. Restore is backup, not automatic failover."
+depth = "Backups answer how much data you can lose and whether you can get it back. They do not keep order-service connected while a restore runs."
+stack = "A restore runbook for order-service includes a new host name, a JDBC URL change, and downtime. It is not the same as HA failover."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "Backup and restore"

@@ -9,38 +9,71 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Print zones for centralindia, then read BlockedZones on a VM SKU"
-body = "Lesson 0.2 treated region as where a resource lives. A region contains datacenters. An availability zone is a separate datacenter group inside that region. An SLA is the uptime promise for a given deployment shape."
-pass2_body = "Print zones for centralindia, then read BlockedZones on a VM SKU. Fill the flags yourself. Open Hint only if you stall."
+body = "A region is where a resource lives. An availability zone is a separate datacenter group inside that region. An SLA is the uptime promise for a deployment shape. Success: you can print centralindia zones and read BlockedZones on a VM size."
+pass2_body = "Show whether centralindia has availability zones, then read zone restrictions on VM sizes. Success: you can tell a region name from a zone number."
 pass3_body = "Show whether centralindia has availability zones, print BlockedZones for a VM SKU, and say why one VM is a weaker SLA than a zone-redundant service."
 
 [[steps]]
 kind = "lab"
 title = "Ask the region for its zones"
-body = "If availabilityZoneMappings is empty, this region listing has no zones. If it prints 1, 2, 3, the region can spread resources across zones."
+body = "Read availability zone mappings for centralindia. If the zones list is empty, this listing has no zones. If it prints 1, 2, 3, the region can spread resources across zones."
+pass2_body = "Ask Azure which availability zones centralindia has. Success: you see the region name and either zone numbers or an empty zones list."
 command = "$LOCATION = \"centralindia\"\naz account list-locations --query \"[?name=='$LOCATION'].{region:name, zones:availabilityZoneMappings[].logicalZone}\" -o json"
 hint = "az account list-locations filtered to $LOCATION, include availabilityZoneMappings"
 check = "self"
 look_for = ["centralindia", "logical zone numbers or an empty zones list"]
 
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\""
+what = "Sets the region variable for this window."
+why = "The query filters locations to this one region."
+
+[[steps.help]]
+cmd = "az account list-locations --query \"[?name=='$LOCATION'].{region:name, zones:availabilityZoneMappings[].logicalZone}\" -o json"
+what = "Lists locations, keeps centralindia, and prints the logical zone numbers mapped for this subscription."
+why = "A zone is not a second region. It is a failure boundary inside the region. SLA improves when a service is spread across zones."
+
 [[steps]]
 kind = "lab"
 title = "Read BlockedZones on VM SKUs"
-body = "This is the same SKU helper later VM labs use. BlockedZones means that size is restricted in those zones, even if the region is allowed."
+body = "This PowerShell pipeline lists cheap x64 VM sizes and a BlockedZones column. A blocked zone means that size is restricted there, even if the region is allowed."
+pass2_body = "List available x64 VM sizes in the lab region and read any blocked zones. Success: you see a size table with a BlockedZones column."
 command = "(az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json) |\n  Where-Object {\n    $_.name -match '^Standard_(B[12]|D2)' -and\n    -not ($_.restrictions | Where-Object { $_.type -eq 'Location' }) -and\n    ($_.capabilities | Where-Object name -eq 'CpuArchitectureType').value -eq 'x64'\n  } |\n  Select-Object name,\n    @{N='vCPU';E={($_.capabilities | Where-Object name -eq 'vCPUs').value}},\n    @{N='RAM_GB';E={($_.capabilities | Where-Object name -eq 'MemoryGB').value}},\n    @{N='BlockedZones';E={($_.restrictions.restrictionInfo.zones) -join ','}} |\n  Sort-Object {[int]$_.vCPU}, {[double]$_.RAM_GB} |\n  Format-Table -AutoSize"
 hint = "Run the SKU helper and look at the BlockedZones column"
 check = "self"
 look_for = ["BlockedZones column", "an x64 size"]
 
+[[steps.help]]
+cmd = "az vm list-skus -l $LOCATION --resource-type virtualMachines -o json | ConvertFrom-Json"
+what = "Asks Azure for VM SKUs in the region and turns the JSON into PowerShell objects."
+why = "The rest of the pipeline can filter sizes, architecture, and restrictions."
+
+[[steps.help]]
+cmd = "Where-Object { $_.name -match '^Standard_(B[12]|D2)' ... }"
+what = "Keeps small B-series and D2 sizes that are not blocked for the whole location, and that are x64."
+why = "Student labs need a size that can actually be created. Arm sizes and location-blocked sizes waste a create attempt."
+
+[[steps.help]]
+cmd = "Select-Object name, vCPU, RAM_GB, BlockedZones | Sort-Object | Format-Table"
+what = "Prints name, CPU, RAM, and blocked zones as a table, cheapest-looking sizes first."
+why = "BlockedZones tells you a size may exist in the region and still be unavailable in zone 1 or 2."
+
 [[steps]]
 kind = "break"
 title = "A region name is not a zone"
-body = "Ask for a location named like a zone. Azure regions are names such as centralindia, not centralindia-1."
+body = "Query list-locations for centralindia-1. The output should be empty. You pass a region to -l, not a zone name."
+pass2_body = "Ask Azure for a location named like a zone. Success: the query prints nothing, and you can say why -l takes centralindia rather than centralindia-1."
 command = "az account list-locations --query \"[?name=='centralindia-1'].name\" -o tsv"
 hint = "Query list-locations for centralindia-1"
 check = "self"
 fail_hint = "The query should print nothing. A zone is not a region you pass to -l."
-question = "What is the difference between $LOCATION = centralindia and deploying two VMs in two availability zones?"
+question = "What is the difference between setting $LOCATION to centralindia and placing two VMs in two availability zones?"
 look_for = ["empty output"]
+
+[[steps.help]]
+cmd = "az account list-locations --query \"[?name=='centralindia-1'].name\" -o tsv"
+what = "Looks for a location whose name is centralindia-1."
+why = "Empty output proves a zone is not a region. Zone placement uses a zone number on the resource, not a different -l value."
 
 [[steps]]
 kind = "explain"

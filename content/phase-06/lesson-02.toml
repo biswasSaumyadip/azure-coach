@@ -9,20 +9,74 @@ xp = 40
 [[steps]]
 kind = "mission"
 title = "Stop the cluster, confirm power state, start it again"
-pass2_body = "Stop the cluster, confirm power state, start it again. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Stop the cluster, confirm power state, start it again. Write the commands from memory."
+body = """
+Stop deallocates the aks-learn control plane and nodes. Cluster objects stay. Start brings the same cluster back.
+
+Success: power state is Stopped after stop, then Running after start, and kubectl lists Ready nodes. Wait until stop finishes before you start again.
+"""
+pass2_body = "Stop AKS cluster aks-learn, confirm the power state is Stopped, start the cluster again, then list nodes. Success: the cluster returns to Running and nodes are Ready."
+pass3_body = "Stop aks-learn, prove it is Stopped, start it, and confirm nodes are Ready."
 
 [[steps]]
 kind = "lab"
 title = "Stop and start"
-command = "az aks stop -g $RG -n aks-learn\naz aks show -g $RG -n aks-learn --query powerState.code -o tsv\naz aks start -g $RG -n aks-learn\nkubectl get nodes"
+body = """
+This lab stops aks-learn, reads powerState.code, starts the cluster, then lists nodes.
+
+A stopped cluster cannot be scaled or upgraded until it is started. Standalone pods are deleted on stop. Deployments come back from stored cluster state. Wait until powerState is Stopped before start. Microsoft documents a short wait after stop before start so shutdown can finish.
+"""
+pass2_body = "Stop aks-learn, read the power state, start the cluster, and list nodes. Success: you see Stopped, then Running, then Ready nodes."
+command = """
+az aks stop -g $RG -n aks-learn
+az aks show -g $RG -n aks-learn --query powerState.code -o tsv
+az aks start -g $RG -n aks-learn
+kubectl get nodes
+"""
 hint = "az aks stop, show powerState, start, kubectl get nodes"
 check = "aks_exists:rg-p6-aks:aks-learn"
 fail_hint = "Wait until powerState is Stopped before you start it again."
 look_for = ["Stopped", "Running", "nodes Ready"]
 
+[[steps.help]]
+cmd = "az aks stop -g $RG -n aks-learn"
+what = "Stops aks-learn, including the control plane and agent nodes."
+why = "Stopped compute is how this student cluster avoids overnight node charges. Cluster objects except standalone pods are kept."
+
+[[steps.help]]
+cmd = "az aks show -g $RG -n aks-learn --query powerState.code -o tsv"
+what = "Reads the cluster and prints only powerState.code, such as Stopping, Stopped, or Running."
+why = "Start should wait until the code is Stopped. Stopping means shutdown is still in progress."
+
+[[steps.help]]
+cmd = "az aks start -g $RG -n aks-learn"
+what = "Starts the stopped cluster with the previous control plane state and node count."
+why = "Later kubectl labs need a Running cluster. The API server IP can change after start."
+
+[[steps.help]]
+cmd = "kubectl get nodes"
+what = "Lists Kubernetes nodes on the cluster kubectl is currently targeting."
+why = "Ready nodes prove the cluster started and kubeconfig still points at aks-learn. If this fails, run az aks get-credentials again."
+
 [[steps]]
 kind = "explain"
 title = "Stopped is how student credit survives the night"
-body = "A forgotten running node is the expensive leftover. Stop after every session."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "A forgotten running node is the expensive leftover. Stop after every session. You can only start or delete a stopped cluster; other changes need it Running first."
+depth = "Stop deallocates the control plane and releases capacity. In a capacity-constrained region, start can fail until capacity returns. Do not stop a cluster you cannot wait to bring back."
+stack = "Pipelines in Phase 7 should start aks-learn only when they deploy, then you stop it again."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Stop and start an AKS cluster"
+url = "https://learn.microsoft.com/azure/aks/start-stop-cluster"
+
+[[steps.links]]
+label = "az aks stop"
+url = "https://learn.microsoft.com/cli/azure/aks#az-aks-stop"
+
+[[steps.links]]
+label = "az aks start"
+url = "https://learn.microsoft.com/cli/azure/aks#az-aks-start"

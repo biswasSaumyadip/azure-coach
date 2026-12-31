@@ -10,36 +10,112 @@ xp = 40
 kind = "mission"
 title = "Create law-learn with 0.2 GB daily cap and appi-learn"
 body = """
-Two resources:
+Two resources in rg-p6-aks:
 - law-learn: Log Analytics workspace. Container logs land here. Daily cap 0.2 GB so a noisy cluster cannot burn credit.
 - appi-learn: Application Insights. Traces land here. It is linked to the workspace.
 
 Save $LAW_ID and $AI_CONN. Later lessons need both.
+
+Success: law-learn exists with quota 0.2, appi-learn is linked to that workspace, and $AI_CONN holds the connection string.
 """
-pass2_body = "Create law-learn with 0.2 GB daily cap and appi-learn. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create law-learn with 0.2 GB daily cap and appi-learn. Write the commands from memory."
+pass2_body = "Create Log Analytics workspace law-learn in rg-p6-aks, set a 0.2 GB daily cap, save the workspace id, then create Application Insights resource appi-learn linked to that workspace and save the connection string. Success: both resources exist and the later lessons can use $LAW_ID and $AI_CONN."
+pass3_body = "Create law-learn with a 0.2 GB daily cap and workspace-based Application Insights resource appi-learn."
 
 [[steps]]
 kind = "lab"
 title = "Create the workspace and set the cap"
-body = "Create first, then set quota 0.2, then save the workspace ARM id."
-command = "$RG = \"rg-p6-aks\"\n$LOCATION = \"centralindia\"\n\naz monitor log-analytics workspace create -g $RG -n law-learn -l $LOCATION\naz monitor log-analytics workspace update -g $RG -n law-learn --quota 0.2\n$LAW_ID = (az monitor log-analytics workspace show -g $RG -n law-learn --query id -o tsv).Trim()"
+body = """
+Create the Log Analytics workspace first, then set the daily quota to 0.2 GB, then save the workspace ARM id.
+
+The daily cap stops billable ingestion after the threshold. It is a safety limit for this lab, not a substitute for collecting less data. After the cap, monitoring goes blind until the workspace reset hour.
+"""
+pass2_body = "Create law-learn, set the daily ingestion cap to 0.2 GB, and save the workspace resource id. Success: the workspace exists in rg-p6-aks and $LAW_ID is set."
+command = """
+$RG = "rg-p6-aks"
+$LOCATION = "centralindia"
+
+az monitor log-analytics workspace create -g $RG -n law-learn -l $LOCATION
+az monitor log-analytics workspace update -g $RG -n law-learn --quota 0.2
+$LAW_ID = (az monitor log-analytics workspace show -g $RG -n law-learn --query id -o tsv).Trim()
+"""
 hint = "Create law-learn, set quota 0.2, save $LAW_ID"
 check = "resource_type_in_group:rg-p6-aks:Microsoft.OperationalInsights/workspaces"
 fail_hint = "Create the workspace before App Insights."
 look_for = ["law-learn", "0.2 GB cap"]
 
+[[steps.help]]
+cmd = "$RG = \"rg-p6-aks\"; $LOCATION = \"centralindia\""
+what = "Sets the Phase 6 resource group and the lab region."
+why = "Monitor resources for this phase live next to aks-learn. A new PowerShell window needs these variables again."
+
+[[steps.help]]
+cmd = "az monitor log-analytics workspace create -g $RG -n law-learn -l $LOCATION"
+what = "Creates Log Analytics workspace law-learn in rg-p6-aks."
+why = "Container logs and workspace-based Application Insights store data in this workspace."
+
+[[steps.help]]
+cmd = "az monitor log-analytics workspace update -g $RG -n law-learn --quota 0.2"
+what = "Sets the workspace daily ingestion cap to 0.2 GB."
+why = "AKS logs add up fast. The cap is the roadmap guardrail so a noisy cluster cannot burn the student credit."
+
+[[steps.help]]
+cmd = "$LAW_ID = (az monitor log-analytics workspace show -g $RG -n law-learn --query id -o tsv).Trim()"
+what = "Reads the workspace ARM resource id and saves it in $LAW_ID."
+why = "Application Insights create and later AKS monitor logs both need this id, not only the workspace name."
+
 [[steps]]
 kind = "lab"
 title = "Create Application Insights and save the connection string"
-body = "The workspace link is required. Copy $AI_CONN somewhere safe. Lesson 8.2 puts it on the pods."
-command = "az extension add -n application-insights --upgrade\naz monitor app-insights component create -g $RG --app appi-learn -l $LOCATION --workspace $LAW_ID\n$AI_CONN = (az monitor app-insights component show -g $RG --app appi-learn --query connectionString -o tsv).Trim()"
+body = """
+Install or upgrade the Application Insights CLI extension, create appi-learn linked to $LAW_ID, then save the connection string.
+
+The workspace link is required for a workspace-based Application Insights resource. Copy $AI_CONN somewhere safe. Lesson 8.2 puts it on the pods. The connection string is not a Key Vault secret in this lab, but do not commit it to Git.
+"""
+pass2_body = "Create Application Insights resource appi-learn linked to law-learn and save the connection string. Success: $AI_CONN holds the connection string."
+command = """
+az extension add -n application-insights --upgrade
+az monitor app-insights component create -g $RG --app appi-learn -l $LOCATION --workspace $LAW_ID
+$AI_CONN = (az monitor app-insights component show -g $RG --app appi-learn --query connectionString -o tsv).Trim()
+"""
 hint = "Add the App Insights extension, create appi-learn linked to $LAW_ID, save $AI_CONN"
 check = "self"
 look_for = ["connection string"]
 
+[[steps.help]]
+cmd = "az extension add -n application-insights --upgrade"
+what = "Installs or upgrades the Azure CLI Application Insights extension."
+why = "az monitor app-insights commands come from this extension. Without it, create fails as an unknown command."
+
+[[steps.help]]
+cmd = "az monitor app-insights component create -g $RG --app appi-learn -l $LOCATION --workspace $LAW_ID"
+what = "Creates Application Insights resource appi-learn and links it to workspace law-learn."
+why = "Workspace-based Application Insights stores traces in the Log Analytics workspace. Create the workspace first."
+
+[[steps.help]]
+cmd = "$AI_CONN = (az monitor app-insights component show -g $RG --app appi-learn --query connectionString -o tsv).Trim()"
+what = "Reads the Application Insights connection string and saves it in $AI_CONN."
+why = "The Java agent uses this connection string to send telemetry. Lesson 8.2 sets it as APPLICATIONINSIGHTS_CONNECTION_STRING."
+
 [[steps]]
 kind = "explain"
 title = "The cap is a cost guardrail"
-body = "AKS logs add up fast. 0.2 GB/day is the roadmap cap for this lab."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "AKS logs add up fast. 0.2 GB/day is the roadmap cap for this lab. When the cap is reached, billable ingestion stops until the workspace reset hour, and you cannot query new logs from that window."
+depth = "The daily cap is a safeguard against unexpected spikes. Prefer collecting only the tables you need. Lesson 8.4 turns AKS log ingestion off after the lab."
+stack = "Application Insights holds request traces. Log Analytics holds ContainerLogV2 stdout. You need both stores."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Set daily cap on Log Analytics workspace"
+url = "https://learn.microsoft.com/azure/azure-monitor/logs/daily-cap"
+
+[[steps.links]]
+label = "az monitor log-analytics workspace"
+url = "https://learn.microsoft.com/cli/azure/monitor/log-analytics/workspace"
+
+[[steps.links]]
+label = "Introduction to Application Insights"
+url = "https://learn.microsoft.com/azure/azure-monitor/app/app-insights-overview"

@@ -12,34 +12,115 @@ title = "Create rg-shared-acr and push order-service:0.1.0"
 body = """
 ACR is Azure Container Registry. AKS will later pull the image from here.
 
+Azure objects: resource group rg-shared-acr, a Basic Azure Container Registry, repository order-service, tag 0.1.0.
+
 Keep this registry until the capstone. Basic is about $5/month. ACR Tasks may be disabled on a student subscription, so build on your PC and docker push.
 
-Write $ACR down. Phase 6 --attach-acr needs this exact name.
+Write $ACR down. Phase 6 needs this exact registry name when it attaches the cluster to ACR. If create prints a login server with a hash, use that login server host when you tag and push. The lab command uses $ACR.azurecr.io, which is the classic login server form.
+
+Success: az acr repository show-tags lists order-service tag 0.1.0.
 """
-pass2_body = "Keep this registry until the capstone. Basic is about $5/month. ACR Tasks may be disabled; build locally and push. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create rg-shared-acr and push order-service:0.1.0. Write the commands from memory."
+pass2_body = "Create the shared registry group, create a Basic Azure Container Registry, then log in, push order-service:0.1.0, and list tags. Success: tag 0.1.0 is in the registry. Keep the registry until the capstone."
+pass3_body = "Create the shared ACR and push the order-service image. Success: tag 0.1.0 is in the registry and the registry name is written down."
 
 [[steps]]
 kind = "lab"
 title = "Create the shared group and the registry"
-body = "This group is shared on purpose. Do not put the registry in a phase group you will delete tonight."
+body = """
+Create a shared resource group and a Basic registry with a unique name. This group is shared on purpose. Do not put the registry in a phase group you will delete tonight.
+
+Microsoft Learn: the registry name must be unique in Azure and 5-50 lowercase alphanumeric characters. Write $ACR down after create. Note loginServer in the output.
+"""
+pass2_body = "Create rg-shared-acr and a Basic registry with a unique name. Success: the registry exists in rg-shared-acr."
 command = "$RG_SHARED = \"rg-shared-acr\"\n$LOCATION = \"centralindia\"\naz group create -n $RG_SHARED -l $LOCATION --tags owner=lazaro phase=shared\n$ACR = \"acrlazaro$(Get-Random -Maximum 99999)\"\naz acr create -n $ACR -g $RG_SHARED --sku Basic"
 hint = "Create rg-shared-acr, pick a unique $ACR name, az acr create --sku Basic"
 check = "acr_in_group:rg-shared-acr"
 look_for = ["$ACR name", "Basic"]
 
+[[steps.help]]
+cmd = "$RG_SHARED = \"rg-shared-acr\""
+what = "Saves the shared resource group name in $RG_SHARED."
+why = "Phase 6 and the capstone reuse this group. It is not torn down with Phase 5."
+
+[[steps.help]]
+cmd = "$LOCATION = \"centralindia\""
+what = "Saves the lab region in $LOCATION."
+why = "The shared group is created in the student-allowed region."
+
+[[steps.help]]
+cmd = "az group create -n $RG_SHARED -l $LOCATION --tags owner=lazaro phase=shared"
+what = "Creates rg-shared-acr and tags it as shared."
+why = "The registry must live in a resource group. Shared tags mark it as leftover on purpose."
+
+[[steps.help]]
+cmd = "$ACR = \"acrlazaro$(Get-Random -Maximum 99999)\""
+what = "Builds a unique registry name and saves it in $ACR."
+why = "Registry names are global. Write this value down. Later AKS attach uses the same name."
+
+[[steps.help]]
+cmd = "az acr create -n $ACR -g $RG_SHARED --sku Basic"
+what = "Creates a Basic Azure Container Registry in the shared group."
+why = "Basic is enough for this lab. Microsoft Learn quickstarts also show Standard; this course uses Basic to save credit."
+
 [[steps]]
 kind = "lab"
 title = "Log in, tag, push, list tags"
-body = "The image name must start with $ACR.azurecr.io. That host is the login server. docker push sends the local image to ACR."
+body = """
+Log Docker in to the registry, rebuild the image with the registry login server in the tag, push it, then list tags.
+
+Microsoft Learn: use az acr login with the registry resource name, not the full login server. The image name must start with the login server, usually $ACR.azurecr.io. If create printed a hashed loginServer, use that host in the tag. ACR Tasks may be disabled, so this lab builds locally.
+"""
+pass2_body = "Log in to the registry, build and push order-service:0.1.0, and list repository tags. Success: tag 0.1.0 appears."
 command = "az acr login -n $ACR\n\ndocker build -t \"$ACR.azurecr.io/order-service:0.1.0\" ./order-service\ndocker push \"$ACR.azurecr.io/order-service:0.1.0\"\naz acr repository show-tags -n $ACR --repository order-service -o table"
 hint = "acr login, docker build with the login server tag, docker push, show-tags"
 check = "acr_in_group:rg-shared-acr"
 fail_hint = "ACR Tasks may be disabled. Build locally, then docker push."
 look_for = ["order-service tag 0.1.0"]
 
+[[steps.help]]
+cmd = "az acr login -n $ACR"
+what = "Signs the local Docker client in to the registry using your Azure CLI identity."
+why = "docker push to ACR fails until Docker has registry credentials. Microsoft Learn says the login token lasts about an hour."
+
+[[steps.help]]
+cmd = "docker build -t \"$ACR.azurecr.io/order-service:0.1.0\" ./order-service"
+what = "Rebuilds the image and tags it with the registry login server, repository order-service, and tag 0.1.0."
+why = "docker push sends the name you tagged. A local-only tag such as order-service:0.1.0 is not a registry name."
+
+[[steps.help]]
+cmd = "docker push \"$ACR.azurecr.io/order-service:0.1.0\""
+what = "Uploads the tagged image to Azure Container Registry."
+why = "AKS later pulls from the registry, not from your laptop's Docker cache."
+
+[[steps.help]]
+cmd = "az acr repository show-tags -n $ACR --repository order-service -o table"
+what = "Lists tags on the order-service repository in the registry."
+why = "Seeing 0.1.0 proves the push landed. A local docker images list is not that proof."
+
 [[steps]]
 kind = "explain"
 title = "Write $ACR down"
-body = "Phase 6 --attach-acr needs this name. Do not delete rg-shared-acr yet."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "Phase 6 needs this registry name when the cluster is attached to ACR. Do not delete rg-shared-acr yet. ACR is a private registry. Authentication can use Microsoft Entra ID. Images move over HTTPS."
+depth = "The login server is the host AKS and Docker use. The registry resource name is what az acr commands use."
+stack = "ImagePullBackOff on AKS is often a wrong registry host, a missing tag, or a missing pull permission."
+
+[[steps]]
+kind = "read"
+title = "Read after the check"
+body = "Only now open the official pages."
+
+[[steps.links]]
+label = "Create a private container registry using the Azure CLI"
+url = "https://learn.microsoft.com/azure/container-registry/container-registry-get-started-azure-cli"
+
+[[steps.links]]
+label = "az acr create"
+url = "https://learn.microsoft.com/cli/azure/acr#az-acr-create"
+
+[[steps.links]]
+label = "az acr login"
+url = "https://learn.microsoft.com/cli/azure/acr#az-acr-login"
+
+[[steps.links]]
+label = "Introduction to Azure Container Registry"
+url = "https://learn.microsoft.com/azure/container-registry/container-registry-intro"

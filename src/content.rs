@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::glossary::{self, Term};
 use crate::model::{Course, CourseFile, Lesson, McqFile};
 
 pub fn content_dir() -> PathBuf {
@@ -21,6 +22,48 @@ pub fn content_dir() -> PathBuf {
 
 pub fn load_course() -> Result<Course, String> {
     load_course_from(&content_dir())
+}
+
+pub fn load_glossary() -> Result<Vec<Term>, String> {
+    glossary::load_from(&content_dir())
+}
+
+/// Directories that should receive admin edits. The running app reads the first one.
+pub fn writable_content_dirs() -> Vec<PathBuf> {
+    let loaded = content_dir();
+    let mut dirs = vec![loaded.clone()];
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content");
+    if manifest.is_dir() && manifest != loaded {
+        dirs.push(manifest);
+    }
+    dirs
+}
+
+pub fn lesson_path(dir: &Path, lesson: &Lesson) -> PathBuf {
+    let num = lesson
+        .id
+        .split('.')
+        .nth(1)
+        .and_then(|s| s.parse::<u8>().ok())
+        .unwrap_or(0);
+    dir.join(format!("phase-{:02}", lesson.phase))
+        .join(format!("lesson-{num:02}.toml"))
+}
+
+pub fn save_lesson(lesson: &Lesson) -> Result<(), String> {
+    let body = toml::to_string_pretty(lesson).map_err(|e| format!("lesson {}: {e}", lesson.id))?;
+    for dir in writable_content_dirs() {
+        let path = lesson_path(&dir, lesson);
+        fs::write(&path, &body).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+pub fn save_glossary(terms: &[Term]) -> Result<(), String> {
+    for dir in writable_content_dirs() {
+        glossary::save_to(&dir, terms)?;
+    }
+    Ok(())
 }
 
 pub fn load_course_from(dir: &Path) -> Result<Course, String> {
@@ -88,6 +131,12 @@ mod tests {
         let course = load_course_from(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"))
             .expect("load content");
         assert_eq!(course.lessons.len(), 68);
+        let glossary = glossary::load_from(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"))
+            .expect("load glossary");
+        assert!(glossary.iter().any(|t| t.name == "NSG" && t.full_form == "network security group"));
+        assert!(course.lessons.iter().any(|lesson| {
+            lesson.steps.iter().any(|step| step.intentional_fail)
+        }));
         assert!(course.lessons.iter().all(|l| !l.steps.is_empty()));
         assert!(!course.mcqs.is_empty());
         for lesson in &course.lessons {
@@ -98,6 +147,44 @@ mod tests {
                         "lesson {} mission missing pass3_body",
                         lesson.id
                     );
+                }
+                if !step.command.trim().is_empty() {
+                    assert!(
+                        !step.body.trim().is_empty(),
+                        "lesson {} step '{}' has a command and no body",
+                        lesson.id,
+                        step.title
+                    );
+                    assert!(
+                        !step.help.is_empty(),
+                        "lesson {} step '{}' has a command and no line help",
+                        lesson.id,
+                        step.title
+                    );
+                    for item in &step.help {
+                        assert!(
+                            !item.cmd.trim().is_empty()
+                                && !item.what.trim().is_empty()
+                                && !item.why.trim().is_empty(),
+                            "lesson {} step '{}' has an incomplete help line",
+                            lesson.id,
+                            step.title
+                        );
+                    }
+                    if matches!(
+                        step.kind,
+                        crate::model::StepKind::Lab
+                            | crate::model::StepKind::Break
+                            | crate::model::StepKind::Look
+                            | crate::model::StepKind::Teardown
+                    ) {
+                        assert!(
+                            !step.pass2_body.trim().is_empty(),
+                            "lesson {} step '{}' missing pass2_body",
+                            lesson.id,
+                            step.title
+                        );
+                    }
                 }
             }
         }

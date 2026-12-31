@@ -10,43 +10,104 @@ xp = 40
 kind = "mission"
 title = "Create a vault with RBAC, write two versions of db-password"
 body = """
-Key Vault holds secrets. This vault uses RBAC, so a role assignment is required before you can write db-password.
+Key Vault holds secrets. This vault uses Azure RBAC, so a data-plane role is required before you can write db-password.
 
-Rotation here means: set the same secret name again. Azure keeps both versions. Apps that read "current" get the new value.
+Azure objects: a Key Vault in rg-p3-data, secret db-password, and a Key Vault Secrets Officer assignment on your Entra user.
+
+Rotation here means: set the same secret name again. Azure keeps both versions. Apps that read current get the new value.
+
+Success: list-versions shows two versions, and the current value is SecondPassword!2.
 """
-pass2_body = "Create a vault with RBAC, write two versions of db-password. Fill the flags yourself. Open Hint only if you stall."
-pass3_body = "Create a vault with RBAC, write two versions of db-password. Write the commands from memory."
+pass2_body = "Create an RBAC Key Vault in rg-p3-data, grant yourself Key Vault Secrets Officer, then write two versions of db-password. Success: two versions exist and the current value is the second password."
+pass3_body = "Create the Phase 3 vault with RBAC, grant the secrets officer role, and rotate db-password by writing a second version. Success: current secret value is the new password."
 
 [[steps]]
 kind = "lab"
 title = "Create the vault and grant Secrets Officer"
-body = "Vault names are globally unique. Save $KV and $KV_ID. Wait a minute after the role assignment."
+body = """
+Vault names are globally unique. Save $KV and $KV_ID. Enable RBAC authorization so secret access uses Azure roles, not legacy access policies.
+
+Key Vault Contributor can manage the vault resource. It does not let you set secret values. Key Vault Secrets Officer can perform secret data-plane actions except managing permissions. Wait a minute after the role assignment.
+
+Keep $RG, $LOCATION, and $ME from Lesson 3.1.
+"""
+pass2_body = "Create a uniquely named RBAC Key Vault in rg-p3-data, save its ARM id, and grant yourself Key Vault Secrets Officer. Success: the vault exists in rg-p3-data."
 command = "$KV = \"kv-lazaro-p3-$(Get-Random -Maximum 99999)\"\naz keyvault create -n $KV -g $RG -l $LOCATION --enable-rbac-authorization true\n$KV_ID = (az keyvault show -n $KV --query id -o tsv).Trim()\naz role assignment create --assignee $ME --role \"Key Vault Secrets Officer\" --scope $KV_ID"
 hint = "keyvault create --enable-rbac-authorization true, then Key Vault Secrets Officer on $KV_ID"
 check = "resource_type_in_group:rg-p3-data:Microsoft.KeyVault/vaults"
 fail_hint = "Wait for RBAC after assigning Key Vault Secrets Officer."
 look_for = ["$KV name"]
 
+[[steps.help]]
+cmd = "$KV = \"kv-lazaro-p3-$(Get-Random -Maximum 99999)\""
+what = "Builds a Key Vault name with a random suffix and saves it in $KV."
+why = "Vault names are global DNS names under vault.azure.net. A random suffix avoids a collision, including with a soft-deleted vault."
+
+[[steps.help]]
+cmd = "az keyvault create -n $KV -g $RG -l $LOCATION --enable-rbac-authorization true"
+what = "Creates the vault in the Phase 3 group and region, with Azure RBAC as the permission model."
+why = "RBAC is the recommended data-plane model. Later secret commands fail until a secrets role is assigned."
+
+[[steps.help]]
+cmd = "$KV_ID = (az keyvault show -n $KV --query id -o tsv).Trim()"
+what = "Reads the vault ARM id and saves the trimmed value in $KV_ID."
+why = "The role assignment is scoped to this vault, not to the whole subscription."
+
+[[steps.help]]
+cmd = "az role assignment create --assignee $ME --role \"Key Vault Secrets Officer\" --scope $KV_ID"
+what = "Assigns Key Vault Secrets Officer to your user on this vault."
+why = "That role can set, list, and read secrets. Without it, az keyvault secret set fails even if you created the vault."
+
 [[steps]]
 kind = "lab"
 title = "Set db-password twice and read current"
-body = "The second set creates a new version. list-versions should show two rows. show returns the current value, SecondPassword!2."
+body = """
+The first set creates secret db-password. The second set creates a new version of the same name. list-versions should show two rows. show returns the current value, SecondPassword!2.
+
+Key Vault stores the secret as encrypted data and returns it as a string. The name stays db-password. Only the version and value change.
+"""
+pass2_body = "Write db-password twice with different values, list the versions, and read the current value. Success: two versions exist and the current value is SecondPassword!2."
 command = "az keyvault secret set --vault-name $KV -n db-password --value \"FirstPassword!1\"\naz keyvault secret set --vault-name $KV -n db-password --value \"SecondPassword!2\"\naz keyvault secret list-versions --vault-name $KV -n db-password -o table\naz keyvault secret show --vault-name $KV -n db-password --query value -o tsv"
 hint = "set secret twice, list versions, show current value"
 check = "self"
 look_for = ["two versions", "SecondPassword!2"]
 
+[[steps.help]]
+cmd = "az keyvault secret set --vault-name $KV -n db-password --value \"FirstPassword!1\""
+what = "Creates secret db-password with the first password value."
+why = "This is version 1. Apps that pin this version would keep reading FirstPassword!1."
+
+[[steps.help]]
+cmd = "az keyvault secret set --vault-name $KV -n db-password --value \"SecondPassword!2\""
+what = "Sets db-password again with a new value, which creates a new version."
+why = "Rotation in this lab is a new version of the same secret name, not a new secret name."
+
+[[steps.help]]
+cmd = "az keyvault secret list-versions --vault-name $KV -n db-password -o table"
+what = "Lists every version of db-password as a table."
+why = "You should see two versions. That is the rotation history."
+
+[[steps.help]]
+cmd = "az keyvault secret show --vault-name $KV -n db-password --query value -o tsv"
+what = "Reads the current db-password secret and prints only the value."
+why = "Current means the latest version. The printed value should be SecondPassword!2."
+
 [[steps]]
 kind = "explain"
 title = "Rotation is a new version"
-body = "The secret name stayed db-password. The value changed. Apps that pin a version keep the old one. Apps that read current get the new one."
-depth = "Name the Azure idea, the failure you saw, and where this shows up in the Spring stack."
+body = "The secret name stayed db-password. The value changed. Apps that pin a version keep the old one. Apps that read current get the new one. Key Vault encrypts secrets at rest. Access is a data-plane role on an RBAC vault."
+depth = "Control plane manages the vault resource. Data plane reads and writes secrets. Key Vault Secrets User can read secret contents. Key Vault Secrets Officer can also set and delete secrets."
 stack = "order-service should read db-password from the vault, not from application.yml."
 
 [[steps]]
 kind = "read"
 title = "Read after the check"
+body = "Only now open the official pages."
 
 [[steps.links]]
 label = "Key Vault RBAC guide"
 url = "https://learn.microsoft.com/azure/key-vault/general/rbac-guide"
+
+[[steps.links]]
+label = "About Key Vault secrets"
+url = "https://learn.microsoft.com/azure/key-vault/secrets/about-secrets"
