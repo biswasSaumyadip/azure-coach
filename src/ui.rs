@@ -404,20 +404,6 @@ impl CoachApp {
         }
     }
 
-    fn back_label(&self) -> &'static str {
-        match self.nav_stack.last() {
-            Some(Screen::Lesson) => "Back to lesson",
-            Some(Screen::Learn) => "Back to Learn",
-            Some(Screen::Glossary) => "Back to glossary",
-            Some(Screen::Shortcuts) => "Back to shortcuts",
-            Some(Screen::Journal) => "Back to notes",
-            Some(Screen::Refs) => "Back to references",
-            Some(Screen::Cost) => "Back to leftover scan",
-            Some(Screen::Quiz) if self.quiz.is_some() => "Back to quiz",
-            _ => "Back",
-        }
-    }
-
     fn lesson(&self) -> Option<&Lesson> {
         let course = self.course.as_ref()?;
         course
@@ -757,34 +743,51 @@ impl CoachApp {
                 Screen::Cost => w::page(ui, "cost", |ui| self.cost(ui, p)),
                 Screen::Journal => w::page(ui, "journal", |ui| self.journal(ui, p)),
                 Screen::Refs => w::page(ui, "refs", |ui| refs(ui, p)),
-                Screen::Glossary => w::page(ui, "glossary", |ui| self.glossary_view(ui, p)),
+                Screen::Glossary => w::wide_page(ui, "glossary", |ui| self.glossary_view(ui, p)),
                 Screen::Shortcuts => w::page(ui, "shortcuts", |ui| self.shortcuts_view(ui, p)),
             });
         self.jump_confirm(ctx, p);
         self.admin_confirm(ctx, p);
     }
 
-    fn show_back(&self) -> bool {
-        !self.nav_stack.is_empty() && !matches!(self.screen, Screen::Learn | Screen::Lesson)
-    }
-
     fn top_bar(&mut self, ui: &mut Ui, p: Palette) {
         ui.spacing_mut().item_spacing.x = 4.0;
+        ui.set_min_height(32.0);
         ui.horizontal(|ui| {
+            ui.set_min_height(32.0);
             ui.label(w::heavy("Azure Coach", theme::SECTION));
-            if self.show_back() {
-                ui.add_space(6.0);
-                if w::quiet_button(ui, p, self.back_label())
-                    .on_hover_text(format!(
-                        "{} or the mouse Back button also goes back.",
-                        self.shortcuts.display(Action::Back)
-                    ))
-                    .clicked()
-                {
-                    self.go_back();
-                }
+            ui.add_space(8.0);
+            let can_back = !self.nav_stack.is_empty();
+            let can_forward = !self.nav_forward.is_empty();
+            if w::circle_nav_button(
+                ui,
+                p,
+                true,
+                can_back,
+                &format!(
+                    "Back. {} or the mouse Back button.",
+                    self.shortcuts.display(Action::Back)
+                ),
+            )
+            .clicked()
+            {
+                self.go_back();
             }
-            ui.add_space(10.0);
+            if w::circle_nav_button(
+                ui,
+                p,
+                false,
+                can_forward,
+                &format!(
+                    "Forward. {} or the mouse Forward button.",
+                    self.shortcuts.display(Action::Forward)
+                ),
+            )
+            .clicked()
+            {
+                self.go_forward();
+            }
+            ui.add_space(8.0);
             let learn_on = matches!(self.screen, Screen::Learn | Screen::Lesson);
             if w::tab(ui, p, learn_on, "Learn") {
                 self.go_to(Screen::Learn);
@@ -807,10 +810,11 @@ impl CoachApp {
 
     fn more_menu(&mut self, ui: &mut Ui, p: Palette) {
         let selected = matches!(self.screen, Screen::Refs | Screen::Cost | Screen::Shortcuts);
+        // Keep the same face in both states so the button width does not jump.
         let title = if selected {
             RichText::new("More").color(p.accent).family(theme::semibold())
         } else {
-            RichText::new("More")
+            RichText::new("More").family(theme::semibold())
         };
         ui.menu_button(title, |ui| {
             ui.set_min_width(160.0);
@@ -1667,9 +1671,10 @@ impl CoachApp {
             ui.add_space(12.0);
         }
         ui.horizontal(|ui| {
+            let search_w = ui.available_width().min(440.0);
             ui.add(
                 egui::TextEdit::singleline(&mut self.glossary_query)
-                    .desired_width(300.0)
+                    .desired_width(search_w)
                     .margin(Margin::symmetric(10, 6))
                     .hint_text("Search: VNet, NSG, network security group"),
             );
@@ -1677,23 +1682,33 @@ impl CoachApp {
                 self.glossary_query.clear();
             }
         });
-        ui.add_space(10.0);
+        ui.add_space(16.0);
         let terms = glossary::search(&self.glossary, &self.glossary_query);
         if terms.is_empty() {
             ui.label("No matching words.");
+            return;
         }
-        for term in terms {
-            w::entry_header(ui, |ui| {
-                ui.label(w::heavy(&term.name, theme::BODY));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(w::small(p, format!("First used in {}", term.first_lesson)));
+        let gap = 36.0;
+        let mut i = 0;
+        while i < terms.len() {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let col_w = ((ui.available_width() - gap) / 2.0).floor();
+                ui.vertical(|ui| {
+                    ui.set_width(col_w);
+                    glossary_entry(ui, p, terms[i]);
                 });
+                if let Some(term) = terms.get(i + 1) {
+                    ui.vertical(|ui| {
+                        ui.set_width(col_w);
+                        glossary_entry(ui, p, term);
+                    });
+                }
             });
-            if !term.full_form.is_empty() && !term.full_form.eq_ignore_ascii_case(&term.name) {
-                ui.label(w::small(p, &term.full_form));
-            }
-            ui.label(&term.meaning);
+            ui.add_space(10.0);
             ui.separator();
+            ui.add_space(10.0);
+            i += 2;
         }
     }
 
@@ -2281,6 +2296,20 @@ fn refs(ui: &mut Ui, p: Palette) {
     }
 }
 
+fn glossary_entry(ui: &mut Ui, p: Palette, term: &Term) {
+    ui.horizontal(|ui| {
+        ui.label(w::heavy(&term.name, theme::BODY));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(w::small(p, format!("First used in {}", term.first_lesson)));
+        });
+    });
+    if !term.full_form.is_empty() && !term.full_form.eq_ignore_ascii_case(&term.name) {
+        ui.label(w::small(p, &term.full_form));
+    }
+    ui.add_space(3.0);
+    ui.label(&term.meaning);
+}
+
 fn run_in_background(job: impl FnOnce() -> CheckResult + Send + 'static) -> Receiver<CheckResult> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
@@ -2687,19 +2716,42 @@ mod tests {
     }
 
     #[test]
-    fn back_is_hidden_on_learn_and_lesson_but_shown_for_a_glossary_detour() {
+    fn top_tabs_keep_their_place_when_back_appears() {
+        use crate::snapshot::Stage;
         let mut app = app(at("2.1", 1));
-        assert!(!app.show_back());
+        let mut stage = Stage::new(1180, 780);
+        stage.settle(|ctx| app.draw(ctx));
+        let learn_x = stage.find("Learn").expect("Learn tab").x;
+        let quiz_x = stage.find("Quiz").expect("Quiz tab").x;
+        let notes_x = stage.find("Notes").expect("Notes tab").x;
+        let glossary_x = stage.find("Glossary").expect("Glossary tab").x;
+        let more_x = stage.find("More").expect("More menu").x;
+        app.go_to(Screen::Glossary);
+        stage.settle(|ctx| app.draw(ctx));
+        assert!(stage.find("Back to Learn").is_none());
+        assert!((stage.find("Learn").expect("Learn tab").x - learn_x).abs() < 0.5);
+        assert!((stage.find("Quiz").expect("Quiz tab").x - quiz_x).abs() < 0.5);
+        assert!((stage.find("Notes").expect("Notes tab").x - notes_x).abs() < 0.5);
+        assert!((stage.find("Glossary").expect("Glossary tab").x - glossary_x).abs() < 0.5);
+        assert!((stage.find("More").expect("More menu").x - more_x).abs() < 0.5);
+        app.go_to(Screen::Cost);
+        stage.settle(|ctx| app.draw(ctx));
+        assert!(stage.find("Back to glossary").is_none());
+        assert!((stage.find("Learn").expect("Learn tab").x - learn_x).abs() < 0.5);
+        assert!((stage.find("More").expect("More menu").x - more_x).abs() < 0.5);
+    }
+
+    #[test]
+    fn back_and_forward_follow_the_screen_history() {
+        let mut app = app(at("2.1", 1));
+        assert!(app.nav_stack.is_empty());
         app.open_lesson("2.1");
         assert_eq!(app.screen, Screen::Lesson);
-        assert!(!app.show_back());
         app.glossary_query = "VNet".into();
         app.go_to(Screen::Glossary);
-        assert!(app.show_back());
-        assert_eq!(app.back_label(), "Back to lesson");
+        assert_eq!(app.nav_stack.last(), Some(&Screen::Lesson));
         app.go_back();
         assert_eq!(app.screen, Screen::Lesson);
-        assert!(!app.show_back());
         app.go_forward();
         assert_eq!(app.screen, Screen::Glossary);
         app.go_back();
@@ -2832,6 +2884,7 @@ mod tests {
             shoot("notes", on(learner("2.1", 1), Screen::Journal), &idle);
             shoot("glossary", on(learner("2.1", 1), Screen::Glossary), &idle);
             shoot("glossary-from-lesson", on(learner("2.2", 0), Screen::Lesson), &|stage, app| {
+                stage.scroll(600.0, 400.0, 900.0, |ctx| app.draw(ctx));
                 stage.click_text("VNet", |ctx| app.draw(ctx));
             });
             shoot("references", on(learner("2.1", 1), Screen::Refs), &idle);

@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontId, Frame, Galley, Layout, Margin, Rect,
-    Response, RichText, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType,
+    self, epaint::PathStroke, Align, Align2, Color32, CornerRadius, FontId, Frame, Galley, Layout,
+    Margin, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo,
+    WidgetType,
 };
 
 use crate::theme::{self, Palette, RADIUS};
@@ -70,14 +71,6 @@ pub fn section(ui: &mut Ui, text: &str) {
 pub fn part(ui: &mut Ui, text: &str) {
     ui.add_space(14.0);
     ui.label(heavy(text, theme::BODY));
-}
-
-/// The heading line of a list entry, as tall as its text rather than a button.
-pub fn entry_header(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.scope(|ui| {
-        ui.spacing_mut().interact_size.y = 20.0;
-        ui.horizontal(add);
-    });
 }
 
 pub fn heavy(text: &str, size: f32) -> RichText {
@@ -275,17 +268,108 @@ pub fn chip(ui: &mut Ui, p: Palette, text: &str) -> Response {
     response
 }
 
+/// A round Back or Forward button. The arrow is drawn here, not taken from a font.
+pub fn circle_nav_button(
+    ui: &mut Ui,
+    p: Palette,
+    back: bool,
+    enabled: bool,
+    tip: &str,
+) -> Response {
+    let size = 28.0;
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), sense);
+    let fill = if enabled && (response.hovered() || response.is_pointer_button_down_on()) {
+        p.hover
+    } else {
+        p.side
+    };
+    let arrow = if !enabled {
+        p.muted
+    } else if response.hovered() || response.is_pointer_button_down_on() {
+        p.accent_hover
+    } else {
+        p.accent
+    };
+    ui.painter().circle_filled(rect.center(), size / 2.0, fill);
+    ui.painter().circle_stroke(
+        rect.center(),
+        size / 2.0 - 0.5,
+        Stroke::new(1.0_f32, p.line),
+    );
+    if enabled && response.has_focus() {
+        ui.painter().circle_stroke(
+            rect.center(),
+            size / 2.0 - 0.75,
+            Stroke::new(1.5_f32, p.accent),
+        );
+    }
+    paint_nav_arrow(ui, rect.center(), back, arrow);
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, tip));
+    if enabled {
+        response.on_hover_text(tip)
+    } else {
+        response
+    }
+}
+
+/// A sharp filled arrow with a bold shaft and a crisp head.
+fn paint_nav_arrow(ui: &Ui, center: Pos2, back: bool, color: Color32) {
+    let dir = if back { -1.0 } else { 1.0 };
+    let map = |x: f32, y: f32| Pos2::new(center.x + dir * x, center.y + y);
+
+    let tip = map(7.1, 0.0);
+    let top = map(0.35, -4.55);
+    let bot = map(0.35, 4.55);
+    let head = if back {
+        vec![tip, top, bot]
+    } else {
+        vec![tip, bot, top]
+    };
+    ui.painter()
+        .add(Shape::convex_polygon(head, color, PathStroke::NONE));
+
+    let tail = map(-6.35, 0.0);
+    let neck = map(1.2, 0.0);
+    let shaft = Rect::from_min_max(
+        Pos2::new(tail.x.min(neck.x), center.y - 1.65),
+        Pos2::new(tail.x.max(neck.x), center.y + 1.65),
+    );
+    ui.painter()
+        .rect_filled(shaft, CornerRadius::ZERO, color);
+}
+
 /// A compact top-bar tab. The current screen is marked in accent.
+/// Width and height always follow the semibold face, so selecting a tab cannot
+/// shove the rest of the bar when the label gets heavier.
 pub fn tab(ui: &mut Ui, p: Palette, selected: bool, label: &str) -> bool {
-    let font = FontId::new(14.0, if selected { theme::semibold() } else { egui::FontFamily::Proportional });
-    let galley = wrapped(ui, label, font.clone(), if selected { p.accent } else { p.text }, f32::INFINITY);
-    let size = galley.size() + egui::vec2(16.0, 10.0);
+    let color = if selected { p.accent } else { p.text };
+    let draw_font = FontId::new(
+        14.0,
+        if selected {
+            theme::semibold()
+        } else {
+            egui::FontFamily::Proportional
+        },
+    );
+    let size_galley = wrapped(
+        ui,
+        label,
+        FontId::new(14.0, theme::semibold()),
+        color,
+        f32::INFINITY,
+    );
+    let galley = wrapped(ui, label, draw_font, color, f32::INFINITY);
+    let size = size_galley.size() + egui::vec2(16.0, 10.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     row_background(ui, p, rect, &response, selected, true);
     ui.painter().galley(
-        egui::pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0),
+        egui::pos2(
+            rect.center().x - galley.size().x / 2.0,
+            rect.center().y - galley.size().y / 2.0,
+        ),
         galley,
-        if selected { p.accent } else { p.text },
+        color,
     );
     describe(&response, true, selected, label);
     response.clicked()
